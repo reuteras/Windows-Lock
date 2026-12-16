@@ -104,6 +104,11 @@ public sealed class PeerFrameTests
                 {
                     bytes[RandomNumberGenerator.GetInt32(bytes.Length)] ^= (byte)RandomNumberGenerator.GetInt32(1, 256);
                 }
+                // Two flips of the same byte by the same value cancel out, giving back the valid frame.
+                if (bytes.AsSpan().SequenceEqual(valid))
+                {
+                    continue;
+                }
             }
             Assert.False(receiver.TryReceive(bytes, now, out _, out _));
         }

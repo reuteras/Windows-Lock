@@ -26,8 +26,9 @@ jobs:
       - uses: super-linter/super-linter/slim@2da136927bd4a73596db63044b504547c62cb854 # v9.0.0
         env:
           VALIDATE_ALL_CODEBASE: true
-          # Not used to report statuses: the job result is the check.
+          # No GITHUB_TOKEN: the job result is the check, so no commit statuses or PR comments.
           MULTI_STATUS: false
+          ENABLE_GITHUB_PULL_REQUEST_SUMMARY_COMMENT: false
           # Vendored from MacBook-lock and compared byte-for-byte in build.yml.
           FILTER_REGEX_EXCLUDE: (^|/)tests/vectors/vectors\.json$
 

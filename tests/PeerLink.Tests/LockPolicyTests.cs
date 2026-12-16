@@ -52,7 +52,11 @@ public sealed class LockPolicyTests
     {
         Assert.Equal(new LockPolicyOptions(), new LockPolicyOptions
         {
-            LockOnAway = true, LockOnMacLocked = false, LockOnSleeping = false, TimeoutMs = null, RespectDisabled = true,
+            LockOnAway = true,
+            LockOnMacLocked = false,
+            LockOnSleeping = false,
+            TimeoutMs = null,
+            RespectDisabled = true,
         });
         var policy = new LockPolicy();
         Assert.Null(_mac.Send(policy));

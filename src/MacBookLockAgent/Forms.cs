@@ -20,6 +20,7 @@ internal sealed class PairDialog : Form
     public PairDialog()
     {
         Text = "Pair with Mac";
+        Icon = AppIcon.Window;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         MinimizeBox = false;
@@ -95,6 +96,7 @@ internal sealed class StatusForm : Form
         _agent = agent;
         _saved = saved;
         Text = "MacBook Lock Agent";
+        Icon = AppIcon.Window;
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new Size(640, 560);
         _status.Font = new Font(FontFamily.GenericMonospace, 9);

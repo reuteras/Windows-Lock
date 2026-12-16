@@ -115,6 +115,7 @@ commit and publishes a GitHub release with `SHA256SUMS.txt` and a build provenan
 | `scripts/sync-vectors.sh` | Updates the copy from MacBook-lock `main`.                                         |
 | `assets/AppIcon`          | App icon: SVG sources (full and small art) and the `AppIcon.ico` the exe uses.     |
 | `scripts/make_ico.py`     | Packs PNG renders of the SVGs into `AppIcon.ico`.                                  |
+| `assets/social-preview.*` | GitHub social preview image; upload the PNG in **Settings → Social preview**.      |
 
 ## License
 

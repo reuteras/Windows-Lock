@@ -38,6 +38,12 @@ jobs:
           VALIDATE_BIOME_LINT: false
           # The only duplicates are the checkout and setup-dotnet steps shared by the workflows.
           VALIDATE_JSCPD: false
+          # No Python here; silences the Black/Ruff overlap warning.
+          VALIDATE_PYTHON_BLACK: false
+          # No commitlint config in the repository.
+          VALIDATE_GIT_COMMITLINT: false
+          # Needed for the job's step summary.
+          SAVE_SUPER_LINTER_SUMMARY: true
 
   # Windows, so the agent (net10.0-windows) is checked along with the protocol core and tests.
   dotnet-format:

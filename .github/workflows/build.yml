@@ -53,7 +53,9 @@ jobs:
         shell: bash
         run: |
           for rid in win-x64 win-arm64; do
-            dotnet publish src/MacBookLockAgent/MacBookLockAgent.csproj -c Release -r "$rid" -o "artifacts/$rid"
+            # --no-restore: the solution restore already covers both runtime identifiers; restoring
+            # again with -r would push the RID into PeerLink and break its lock file.
+            dotnet publish src/MacBookLockAgent/MacBookLockAgent.csproj -c Release -r "$rid" --no-restore -o "artifacts/$rid"
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

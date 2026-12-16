@@ -89,7 +89,7 @@ requirement. Runtime dependencies: none. Tests use xUnit v3 (pinned exactly, wit
 ```shell
 dotnet run --project tests/PeerLink.Tests                                  # protocol tests (any OS)
 dotnet build WindowsLock.slnx -c Release                                    # Windows only
-dotnet publish src/MacBookLockAgent/MacBookLockAgent.csproj -c Release -r win-x64 -o artifacts/win-x64
+dotnet restore WindowsLock.slnx && dotnet publish src/MacBookLockAgent/MacBookLockAgent.csproj -c Release -r win-x64 --no-restore -o artifacts/win-x64
 ```
 
 | Path                      | Contents                                                                           |

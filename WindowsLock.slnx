@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/PeerLink/PeerLink.csproj" />
+    <Project Path="src/MacBookLockAgent/MacBookLockAgent.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/PeerLink.Tests/PeerLink.Tests.csproj" />
+  </Folder>
+</Solution>

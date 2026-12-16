@@ -1,0 +1,203 @@
+name: Release
+
+# Builds MacBookLockAgent.exe (x64 and arm64) and publishes it as a GitHub release. Two ways to
+# start it:
+#   - From the Actions tab (also works in the GitHub mobile app): Release > Run workflow, on
+#     main. Pick a bump type (patch, minor, major) to get the next version after the newest
+#     release tag, or type a version like 0.2.0. The tag v0.2.0 is created on that commit.
+#   - Push a tag: git tag v0.2.0 && git push origin v0.2.0
+#
+# The executables are not Authenticode-signed. Each release carries SHA-256 checksums and a
+# build provenance attestation: gh attestation verify <file> --repo reuteras/Windows-Lock
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      # checkov:skip=CKV_GHA_7:The inputs only set the version number, after a strict format check. The source is always the head of main.
+      bump_type:
+        description: "Next version after the newest release tag (ignored if a version is given below)"
+        required: true
+        default: patch
+        type: choice
+        options:
+          - patch
+          - minor
+          - major
+      version:
+        description: "Or an exact version, e.g. 0.2.0 (a hyphen, as in 0.2.0-beta.1, makes a prerelease)"
+        required: false
+        default: ""
+        type: string
+  # Dry run (build and upload, no release) when the release process itself changes.
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - Directory.Build.props
+      - src/MacBookLockAgent/MacBookLockAgent.csproj
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  TESTINGPLATFORM_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+
+jobs:
+  # Tests and builds with a read-only token; only the publish job below can write.
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      publish: ${{ steps.version.outputs.publish }}
+      tag: ${{ steps.version.outputs.tag }}
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Version
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_BUMP_TYPE: ${{ inputs.bump_type }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          publish=false
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            if [[ "$GITHUB_REF" != "refs/heads/main" ]]; then
+              echo "::error::Run the release from main, not $GITHUB_REF_NAME."
+              exit 1
+            fi
+            INPUT_VERSION="${INPUT_VERSION//[[:space:]]/}"
+            if [[ -z "$INPUT_VERSION" ]]; then
+              # The newest release tag (vX.Y.Z, prereleases ignored), bumped as asked.
+              latest="$(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" --jq '.[].ref' \
+                | sed -n 's|^refs/tags/v\([0-9]\{1,\}\.[0-9]\{1,\}\.[0-9]\{1,\}\)$|\1|p' | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1)"
+              IFS=. read -r major minor patch <<< "${latest:-0.0.0}"
+              case "$INPUT_BUMP_TYPE" in
+                major) INPUT_VERSION="$((major + 1)).0.0" ;;
+                minor) INPUT_VERSION="$major.$((minor + 1)).0" ;;
+                patch) INPUT_VERSION="$major.$minor.$((patch + 1))" ;;
+                *) echo "::error::Unknown bump type '$INPUT_BUMP_TYPE'."; exit 1 ;;
+              esac
+              echo "::notice::Newest release tag v${latest:-none}; $INPUT_BUMP_TYPE bump gives $INPUT_VERSION."
+            fi
+            tag="v${INPUT_VERSION#v}"
+            if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --silent 2>/dev/null; then
+              echo "::error::Tag $tag already exists. Pick a new version."
+              exit 1
+            fi
+            publish=true
+          elif [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            tag="$GITHUB_REF_NAME"
+            publish=true
+          else
+            tag="v0.0.0-dryrun"
+          fi
+          # Also checks pushed tags: the version goes into MSBuild and the file names.
+          if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "::error::'$tag' is not a version tag like v0.2.0 or v0.2.0-beta.1."
+            exit 1
+          fi
+          {
+            echo "publish=$publish"
+            echo "tag=$tag"
+            echo "version=${tag#v}"
+          } >> "$GITHUB_OUTPUT"
+          echo "VERSION=${tag#v}" >> "$GITHUB_ENV"
+
+      - name: Restore
+        run: dotnet restore WindowsLock.slnx
+
+      - name: Test
+        run: dotnet run --project tests/PeerLink.Tests/PeerLink.Tests.csproj -c Release --no-restore
+
+      - name: Publish x64 and arm64
+        run: |
+          mkdir -p release
+          for rid in win-x64 win-arm64; do
+            # --no-restore: the solution restore covers both runtime identifiers (see build.yml).
+            dotnet publish src/MacBookLockAgent/MacBookLockAgent.csproj -c Release -r "$rid" --no-restore \
+              -p:Version="$VERSION" -o "artifacts/$rid"
+            cp "artifacts/$rid/MacBookLockAgent.exe" "release/MacBookLockAgent-$VERSION-$rid.exe"
+          done
+          (cd release && sha256sum -- *.exe > SHA256SUMS.txt && cat SHA256SUMS.txt)
+
+      - name: Check executables
+        shell: pwsh
+        run: |
+          # File version is the numeric part of the release version, as major.minor.patch.0.
+          $expected = ($env:VERSION -split '-')[0] + '.0'
+          Get-ChildItem release/*.exe | ForEach-Object {
+            $info = $_.VersionInfo
+            if ($info.FileVersion -ne $expected) {
+              throw "$($_.Name): file version $($info.FileVersion), expected $expected"
+            }
+            if (-not $info.ProductVersion.StartsWith($env:VERSION)) {
+              throw "$($_.Name): product version $($info.ProductVersion), expected $env:VERSION"
+            }
+            "$($_.Name): $($info.FileVersion) / $($info.ProductVersion)"
+          }
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.version.outputs.publish == 'true' && 'release' || 'release-dry-run' }}
+          path: release/
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: needs.build.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      # Create the tag and the release.
+      contents: write
+      # Sign the build provenance attestation with the workflow's OIDC identity.
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
+
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: release/*.exe
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.build.outputs.tag }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          prerelease=()
+          if [[ "$TAG" == *-* ]]; then prerelease=(--prerelease); fi
+          cat > notes.md <<'EOF'
+          Pick `win-x64` for most PCs, `win-arm64` for Windows on Arm (for example Snapdragon laptops).
+          Each file is a self-contained executable: no .NET install needed.
+
+          The executables are not code-signed, so Windows SmartScreen may warn the first time you
+          run one (**More info → Run anyway**). Check a download against `SHA256SUMS.txt`, or verify
+          that this workflow built it:
+
+          ```shell
+          gh attestation verify MacBookLockAgent-@VERSION@-win-x64.exe --repo reuteras/Windows-Lock
+          ```
+          EOF
+          sed -i "s/@VERSION@/$VERSION/" notes.md
+          # For a tag push the tag exists; for a run from the Actions tab this creates it on
+          # the commit that was built. (A tag made with this token does not start the workflow again.)
+          gh release create "$TAG" release/*.exe release/SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "MacBook Lock Agent $VERSION" --notes-file notes.md --generate-notes \
+            ${prerelease[@]+"${prerelease[@]}"}

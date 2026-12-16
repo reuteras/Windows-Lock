@@ -21,8 +21,10 @@ in the MacBook-lock repository. Section numbers (§) in the code refer to that d
 
 ## Install and pair
 
-1. Download `MacBookLockAgent.exe` for your PC (x64 or arm64) from the build artifacts and put it somewhere
-   permanent, for example `%LOCALAPPDATA%\Programs\MacBookLockAgent\`.
+1. Download `MacBookLockAgent-<version>-win-x64.exe` (or `win-arm64` for Windows on Arm) from
+   [Releases](https://github.com/reuteras/Windows-Lock/releases), rename it to `MacBookLockAgent.exe` if you like,
+   and put it somewhere permanent, for example `%LOCALAPPDATA%\Programs\MacBookLockAgent\`.
+   The executables are not code-signed: SmartScreen may ask you to confirm (**More info → Run anyway**).
 2. Start it. A shield icon appears in the notification area.
 3. On the Mac: **Settings → Linked computers → Add Windows PC**. Copy the pairing string (`mbl1:…`).
 4. On the PC: right-click the shield → **Pair with Mac…** → paste → **Pair**.
@@ -94,6 +96,13 @@ dotnet run --project tests/PeerLink.Tests                                  # pro
 dotnet build WindowsLock.slnx -c Release                                    # Windows only
 dotnet restore WindowsLock.slnx && dotnet publish src/MacBookLockAgent/MacBookLockAgent.csproj -c Release -r win-x64 --no-restore -o artifacts/win-x64
 ```
+
+### Releasing
+
+Actions → **Release** → **Run workflow** on `main`: pick a bump type (patch, minor, major) or type a version such as
+`0.2.0` (a hyphen, as in `0.2.0-beta.1`, makes a prerelease). The workflow tests, builds both executables, tags the
+commit and publishes a GitHub release with `SHA256SUMS.txt` and a build provenance attestation. Pushing a tag
+(`git tag v0.2.0 && git push origin v0.2.0`) does the same.
 
 | Path                      | Contents                                                                           |
 | ------------------------- | ---------------------------------------------------------------------------------- |

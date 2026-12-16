@@ -183,6 +183,9 @@ jobs:
           prerelease=()
           if [[ "$TAG" == *-* ]]; then prerelease=(--prerelease); fi
           cat > notes.md <<'EOF'
+          Windows agent for [MacBook Lock](https://github.com/reuteras/MacBook-lock): when MacBook Lock
+          decides you have walked away from your Mac, this PC locks too.
+
           Pick `win-x64` for most PCs, `win-arm64` for Windows on Arm (for example Snapdragon laptops).
           Each file is a self-contained executable: no .NET install needed.
 
@@ -199,5 +202,5 @@ jobs:
           # the commit that was built. (A tag made with this token does not start the workflow again.)
           gh release create "$TAG" release/*.exe release/SHA256SUMS.txt \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "MacBook Lock Agent $VERSION" --notes-file notes.md --generate-notes \
+            --title "Windows-Lock $VERSION" --notes-file notes.md --generate-notes \
             ${prerelease[@]+"${prerelease[@]}"}

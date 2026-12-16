@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Protocol core: no Windows APIs and no package dependencies, so it builds and tests anywhere. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Where this library runs (agent on Windows, tests on Linux and Windows); scopes the platform analyzer. -->
+    <SupportedPlatform Remove="@(SupportedPlatform)" />
+    <SupportedPlatform Include="Windows;Linux;macOS" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="PeerLink.Tests" />
+  </ItemGroup>
+</Project>

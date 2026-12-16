@@ -1,0 +1,42 @@
+version: 2
+updates:
+  # GitHub Actions, pinned to commit SHAs with the version in a comment.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    # Wait a week after a release before proposing it, so a compromised or broken
+    # release has time to be noticed and pulled.
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: ci
+    labels:
+      - dependencies
+
+  # NuGet: only xunit.v3 (tests). Versions are exact; packages.lock.json is committed.
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: deps
+    labels:
+      - dependencies
+
+  # The .NET SDK pinned in global.json.
+  - package-ecosystem: dotnet-sdk
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: deps
+    labels:
+      - dependencies

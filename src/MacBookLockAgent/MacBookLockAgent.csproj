@@ -15,7 +15,13 @@
     <SelfContained>true</SelfContained>
     <PublishSingleFile>true</PublishSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <!-- Explorer, taskbar and Alt+Tab. Built from assets/AppIcon by scripts/make_ico.py. -->
+    <ApplicationIcon>../../assets/AppIcon/AppIcon.ico</ApplicationIcon>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- The same file, read at run time for the notification area and window title bars. -->
+    <EmbeddedResource Include="../../assets/AppIcon/AppIcon.ico" LogicalName="AppIcon.ico" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../PeerLink/PeerLink.csproj" />
   </ItemGroup>

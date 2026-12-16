@@ -1,5 +1,7 @@
 # Windows-Lock
 
+<img src="assets/AppIcon/AppIcon-256.png" alt="MacBook Lock Agent icon" width="128">
+
 Companion app to [MacBook Lock](https://github.com/reuteras/MacBook-lock). When MacBook Lock decides you have
 walked away from your Mac, it tells this agent on your Windows PC, and the PC locks too.
 
@@ -25,12 +27,12 @@ in the MacBook-lock repository. Section numbers (§) in the code refer to that d
    [Releases](https://github.com/reuteras/Windows-Lock/releases), rename it to `MacBookLockAgent.exe` if you like,
    and put it somewhere permanent, for example `%LOCALAPPDATA%\Programs\MacBookLockAgent\`.
    The executables are not code-signed: SmartScreen may ask you to confirm (**More info → Run anyway**).
-2. Start it. A shield icon appears in the notification area.
+2. Start it. A blue padlock icon appears in the notification area (click **^** if it is hidden).
 3. On the Mac: **Settings → Linked computers → Add Windows PC**. Copy the pairing string (`mbl1:…`).
-4. On the PC: right-click the shield → **Pair with Mac…** → paste → **Pair**.
+4. On the PC: right-click the padlock → **Pair with Mac…** → paste → **Pair**.
 5. On the Mac: pick the PC from the list (it shows the Windows computer name), or enter `address:47820`.
    The PC shows "Linked to …" when the Mac confirms.
-6. Right-click the shield → **Start at logon** to start the agent automatically.
+6. Right-click the padlock → **Start at logon** to start the agent automatically.
 
 The agent opens no network port until at least one Mac is paired.
 
@@ -48,7 +50,7 @@ Add `-RemoteAddress <Mac IP>` to accept traffic only from your Mac.
 
 ## Settings
 
-Right-click the shield → **Status and settings…**:
+Right-click the padlock → **Status and settings…**:
 
 | Setting                                     | Default | Effect                                                                |
 | ------------------------------------------- | ------- | --------------------------------------------------------------------- |
@@ -111,6 +113,8 @@ commit and publishes a GitHub release with `SHA256SUMS.txt` and a build provenan
 | `tests/PeerLink.Tests`    | Unit tests and the shared test vectors.                                            |
 | `tests/vectors`           | Copy of the vectors generated in MacBook-lock; CI checks it is current.            |
 | `scripts/sync-vectors.sh` | Updates the copy from MacBook-lock `main`.                                         |
+| `assets/AppIcon`          | App icon: SVG sources (full and small art) and the `AppIcon.ico` the exe uses.     |
+| `scripts/make_ico.py`     | Packs PNG renders of the SVGs into `AppIcon.ico`.                                  |
 
 ## License
 

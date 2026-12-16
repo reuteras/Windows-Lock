@@ -33,7 +33,7 @@ internal sealed class AgentContext : ApplicationContext
 
         _tray = new NotifyIcon
         {
-            Icon = SystemIcons.Shield,
+            Icon = AppIcon.Small,
             Text = "MacBook Lock Agent",
             ContextMenuStrip = menu,
             Visible = true,
@@ -68,7 +68,7 @@ internal sealed class AgentContext : ApplicationContext
         _agent.Reload();
         if (_store.Peers.Count == 0)
         {
-            Notify("Not paired yet", "Right-click the shield icon and choose \"Pair with Mac…\".");
+            Notify("Not paired yet", "Right-click the padlock icon and choose \"Pair with Mac…\".");
         }
     }
 

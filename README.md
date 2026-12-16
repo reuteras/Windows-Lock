@@ -66,7 +66,7 @@ All under `%LOCALAPPDATA%\MacBookLockAgent\`:
 
 | File          | Contents                                                                       |
 | ------------- | ------------------------------------------------------------------------------ |
-| `config.json` | Settings and this agent's id.                                                  |
+| `config.json` | Settings and this agent's ID.                                                  |
 | `peers.json`  | Paired Macs. Keys are encrypted with Windows DPAPI for your user account only. |
 | `agent.log`   | Log, capped at 1 MB with one older file (`agent.log.1`). Never contains keys.  |
 
@@ -84,7 +84,10 @@ All under `%LOCALAPPDATA%\MacBookLockAgent\`:
 ## Building
 
 The [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) (version in `global.json`) is the only
-requirement. Runtime dependencies: none. Tests use xUnit v3 (pinned exactly, with `packages.lock.json`).
+requirement; `global.json` does not roll forward, because the lockfile pins packs that come with that exact SDK.
+Runtime dependencies: none. Tests use xUnit v3 (pinned exactly, with `packages.lock.json`). xUnit v3 brings
+Microsoft.Testing.Platform, which sends usage telemetry unless you set `TESTINGPLATFORM_TELEMETRY_OPTOUT=1` (CI does,
+along with `DOTNET_CLI_TELEMETRY_OPTOUT=1`).
 
 ```shell
 dotnet run --project tests/PeerLink.Tests                                  # protocol tests (any OS)

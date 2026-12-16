@@ -7,6 +7,12 @@ on:
 permissions:
   contents: read
 
+env:
+  # No usage telemetry from the SDK or from Microsoft.Testing.Platform (pulled in by xunit.v3).
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  TESTINGPLATFORM_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+
 jobs:
   # Protocol core and its tests: no Windows APIs, so they also run on Linux.
   core-tests:

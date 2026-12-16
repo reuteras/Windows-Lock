@@ -13,6 +13,8 @@ indent_size = 2
 
 [*.md]
 trim_trailing_whitespace = false
+# List continuation lines align with the item text (2 or 3 spaces), not a fixed width.
+indent_size = unset
 
 [*.cs]
 csharp_style_namespace_declarations = file_scoped:warning

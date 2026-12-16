@@ -28,7 +28,10 @@ updates:
     labels:
       - dependencies
 
-  # The .NET SDK pinned in global.json.
+  # The .NET SDK pinned in global.json. The agent is self-contained, so this pin also decides
+  # the .NET runtime inside the released exe: merge the 10.0.x patches (runtime security fixes)
+  # and cut a release. Major versions are skipped: move to the next LTS on purpose, together
+  # with TargetFramework.
   - package-ecosystem: dotnet-sdk
     directory: /
     schedule:
@@ -36,6 +39,9 @@ updates:
       day: monday
     cooldown:
       default-days: 7
+    ignore:
+      - dependency-name: dotnet-sdk
+        update-types: ["version-update:semver-major"]
     commit-message:
       prefix: deps
     labels:

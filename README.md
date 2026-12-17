@@ -28,6 +28,10 @@ paired. Each away period locks the PC once: if you unlock the PC while you are s
 unlocked until you come back to the Mac and leave again. Starting the agent (for example at logon) never locks
 the PC for an away period that is already going on.
 
+When you unlock a PC that the agent locked, a Windows notification says when it locked and why, for example
+"This PC was locked at 14:32 because you walked away from Peter's MacBook". If Windows does not lock, the agent turns
+the display off and shows a warning instead.
+
 ## Requirements
 
 - Windows 10 or 11 (x64 or arm64).
@@ -36,7 +40,7 @@ the PC for an away period that is already going on.
 
 ## Install and pair
 
-1. Download `MacBookLockAgent-<version>-win-x64.exe` (or `win-arm64` for Windows on Arm) from
+1. Download `Windows-Lock-<version>-win-x64.exe` (or `win-arm64` for Windows on Arm) from
    [Releases](https://github.com/reuteras/Windows-Lock/releases) and run it. The executables are not code-signed:
    SmartScreen may ask you to confirm (**More info → Run anyway**).
 2. Click **Yes** to install. The file installs itself for your user account, with no administrator rights: it copies

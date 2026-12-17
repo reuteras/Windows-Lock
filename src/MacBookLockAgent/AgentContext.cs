@@ -80,7 +80,10 @@ internal sealed class AgentContext : ApplicationContext
         }
     }
 
-    private void Notify(string title, string text) => _tray.ShowBalloonTip(5_000, title, text, ToolTipIcon.Info);
+    private void Notify(string title, string text) => Notify(title, text, ToolTipIcon.Info);
+
+    /// <summary>A tray notification; Windows 10 and 11 show it as a system notification.</summary>
+    private void Notify(string title, string text, ToolTipIcon icon) => _tray.ShowBalloonTip(10_000, title, text, icon);
 
     private void Pair()
     {

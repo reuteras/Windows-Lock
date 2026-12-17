@@ -117,6 +117,11 @@ public sealed record PcStatus
 {
     [JsonPropertyName("locked")] public required bool Locked { get; init; }
     [JsonPropertyName("last_lock_reason")] public string? LastLockReason { get; init; }
+    /// <summary>
+    /// While the user has paused locking on the PC: the end of the pause, ms since the Unix epoch.
+    /// Left out when not paused. The Mac then does not count "not locked" after away as a failure.
+    /// </summary>
+    [JsonPropertyName("paused_until")] public long? PausedUntil { get; init; }
     [JsonPropertyName("agent_version")] public required string AgentVersion { get; init; }
 }
 
@@ -129,7 +134,8 @@ public sealed record AckPayload
     [JsonPropertyName("ts")] public required long Timestamp { get; init; }
     [JsonPropertyName("pc")] public required PcStatus Pc { get; init; }
 
-    public bool IsValid => Version == StatePayload.SchemaVersion && PeerSession.IsValid(AckSession) && AckSeq >= 1 && Timestamp >= 0;
+    public bool IsValid => Version == StatePayload.SchemaVersion && PeerSession.IsValid(AckSession) && AckSeq >= 1 && Timestamp >= 0
+        && Pc.PausedUntil is null or > 0;
 }
 
 /// <summary>Session id helpers.</summary>

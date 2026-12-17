@@ -84,6 +84,8 @@ internal sealed class PeerAgent : IDisposable
     private int _senderIntervalMs = PeerTiming.DefaultHeartbeatIntervalMs;
     private PeerFlags? _lastFlags;
     private long _acksTooLarge;
+    /// <summary>End of the user's lock pause, ms since the Unix epoch. Memory only: a restart ends it.</summary>
+    private long? _pausedUntilMs;
 
     public PeerAgent(AgentConfig config, PeerStore store, Locker locker, AgentLog log, Action<string, string> notify)
     {
@@ -103,6 +105,35 @@ internal sealed class PeerAgent : IDisposable
 
     /// <summary>Raised on every change of the pairing attempt, and once a second while it is open.</summary>
     public event Action? PairingChanged;
+
+    /// <summary>Raised when a pause starts or ends, for the tray menu and tooltip.</summary>
+    public event Action? PauseChanged;
+
+    /// <summary>The end of the current pause, or null when locking is not paused.</summary>
+    public DateTimeOffset? PausedUntil =>
+        _pausedUntilMs is { } until && until > NowMs() ? DateTimeOffset.FromUnixTimeMilliseconds(until) : null;
+
+    /// <summary>
+    /// Pauses locking on new away episodes (§10.1). The episodes are still consumed, so the PC
+    /// does not lock as soon as the pause ends. Lock Now from the Mac still locks.
+    /// </summary>
+    public void Pause(TimeSpan duration)
+    {
+        _pausedUntilMs = NowMs() + (long)duration.TotalMilliseconds;
+        _log.Info($"locking paused until {PausedUntil?.ToLocalTime():HH:mm}");
+        PauseChanged?.Invoke();
+    }
+
+    public void Resume()
+    {
+        if (_pausedUntilMs is null)
+        {
+            return;
+        }
+        _pausedUntilMs = null;
+        _log.Info("locking resumed");
+        PauseChanged?.Invoke();
+    }
 
     public bool IsListening => _socket is not null;
 
@@ -477,7 +508,15 @@ internal sealed class PeerAgent : IDisposable
         // Lock and ACK first: nothing below (logging, notifications) may delay or skip them.
         if (_policy.Receive(payload) is { } lockReason)
         {
-            _locker.Lock(lockReason, name);
+            // §10.2: a pause skips away (the policy has consumed the episode); lock_now always locks.
+            if (lockReason == LockReason.Away && PausedUntil is { } until)
+            {
+                _log.Info($"pause: not locking for away from {name} (paused until {until.ToLocalTime():HH:mm})");
+            }
+            else
+            {
+                _locker.Lock(lockReason, name);
+            }
         }
         if (payload.Reason.AlwaysAcknowledged() || now - _lastAckMs >= AckIntervalMs)
         {
@@ -510,6 +549,7 @@ internal sealed class PeerAgent : IDisposable
             {
                 Locked = _locker.ReportedLocked,
                 LastLockReason = _locker.LastLockReason,
+                PausedUntil = PausedUntil?.ToUnixTimeMilliseconds(),
                 AgentVersion = AgentVersion,
             },
         };
@@ -539,6 +579,13 @@ internal sealed class PeerAgent : IDisposable
 
     private void Tick()
     {
+        if (_pausedUntilMs is { } until && until <= NowMs())
+        {
+            _pausedUntilMs = null;
+            _log.Info("pause ended; locking resumed");
+            _notify("Locking resumed", "The pause has ended. This PC locks again when MacBook Lock locks the Mac.");
+            PauseChanged?.Invoke();
+        }
         if (_pairing is { IsOpen: true } attempt)
         {
             if (NowMs() >= attempt.DeadlineMs)
@@ -593,6 +640,10 @@ internal sealed class PeerAgent : IDisposable
         text.AppendLine(IsListening
             ? $"Listening on UDP {_config.Port}"
             : ShouldListen ? $"Not listening on UDP {_config.Port} (retrying)" : "Not listening: no Mac paired");
+        if (PausedUntil is { } pausedUntil)
+        {
+            text.AppendLine($"Locking PAUSED until {pausedUntil.ToLocalTime():HH:mm} (Lock Now from the Mac still locks)");
+        }
         text.AppendLine($"This PC: {(_locker.IsLocked ? "locked" : "unlocked")}"
             + (_locker.LastLockFailed ? " (last lock FAILED)" : "")
             + (_locker.LastLockReason is { } reason ? $", last lock reason: {reason}" : ""));

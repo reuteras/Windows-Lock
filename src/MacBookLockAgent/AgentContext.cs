@@ -38,6 +38,19 @@ internal sealed class AgentContext : ApplicationContext
         menu.Items.Add(new ToolStripMenuItem("MacBook Lock Agent") { Enabled = false });
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Status and settings…", null, (_, _) => ShowStatus());
+        // §10.1: the same pause lengths as MacBook Lock. Memory only; Lock Now from the Mac still locks.
+        // Their handlers are connected below, once the agent exists.
+        var pause = new ToolStripMenuItem("Pause locking");
+        var pauseLengths = new (string Text, TimeSpan Length)[]
+        {
+            ("15 minutes", TimeSpan.FromMinutes(15)), ("1 hour", TimeSpan.FromHours(1)), ("4 hours", TimeSpan.FromHours(4)),
+        };
+        var pauseItems = pauseLengths.Select(p => new ToolStripMenuItem(p.Text) { Tag = p.Length }).ToArray();
+        pause.DropDownItems.AddRange(pauseItems);
+        var resume = new ToolStripMenuItem("Resume locking") { Visible = false };
+        menu.Items.Add(pause);
+        menu.Items.Add(resume);
+        menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Pair with Mac…", null, (_, _) => Pair());
         menu.Items.Add("Add firewall rule…", null, (_, _) => _ = Firewall.AddRuleAsync(_config.Port, _log));
         menu.Items.Add(autostart);
@@ -58,6 +71,22 @@ internal sealed class AgentContext : ApplicationContext
         _sessions = new SessionWatcher();
         _sessions.LockChanged += locked => _locker.SetLocked(locked);
         _agent = new PeerAgent(_config, _store, _locker, _log, Notify);
+        foreach (var item in pauseItems)
+        {
+            var length = (TimeSpan)item.Tag!;
+            item.Click += (_, _) => _agent.Pause(length);
+        }
+        resume.Click += (_, _) => _agent.Resume();
+        menu.Opening += (_, _) =>
+        {
+            var until = _agent.PausedUntil;
+            pause.Visible = until is null;
+            resume.Visible = until is not null;
+            resume.Text = until is { } end ? $"Resume locking (paused until {end.ToLocalTime():HH:mm})" : "Resume locking";
+        };
+        _agent.PauseChanged += () => _tray.Text = _agent.PausedUntil is { } until
+            ? $"MacBook Lock Agent: paused until {until.ToLocalTime():HH:mm}"
+            : "MacBook Lock Agent";
         _sessions.ActiveChanged += active => _agent.SetSessionActive(active);
 
         _log.Info($"agent {PeerAgent.AgentVersion} started");

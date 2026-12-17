@@ -12,10 +12,13 @@ internal sealed class Locker : IDisposable
     private const int VerifyAfterMs = 3_000;
 
     private readonly AgentLog _log;
-    private readonly Action<string, string> _notify;
+    private readonly Action<string, string, ToolTipIcon> _notify;
     private readonly System.Windows.Forms.Timer _verifyTimer = new() { Interval = VerifyAfterMs };
+    /// <summary>The agent's last lock request, reported once the user unlocks.</summary>
+    private (DateTimeOffset At, LockReason Reason, string PeerName)? _lastRequest;
+    private bool _reportOnUnlock;
 
-    public Locker(AgentLog log, Action<string, string> notify)
+    public Locker(AgentLog log, Action<string, string, ToolTipIcon> notify)
     {
         _log = log;
         _notify = notify;
@@ -38,11 +41,22 @@ internal sealed class Locker : IDisposable
 
     public void SetLocked(bool locked)
     {
+        var wasLocked = IsLocked;
         IsLocked = locked;
         if (locked)
         {
+            // Only a lock that follows the agent's own request is reported; Win+L and idle locks are not.
+            // A lock that arrives late (after the 3 s check failed) still counts, for up to a minute.
+            _reportOnUnlock = _verifyTimer.Enabled
+                || (LastLockFailed && _lastRequest is { } late && DateTimeOffset.Now - late.At < TimeSpan.FromMinutes(1));
             _verifyTimer.Stop();
             LastLockFailed = false;
+        }
+        else if (wasLocked && _reportOnUnlock && _lastRequest is { } request)
+        {
+            // Shown after unlock, not when locking: then the user is away and the screen is locked.
+            _reportOnUnlock = false;
+            _notify("Locked by MacBook Lock", $"This PC was locked at {FormatTime(request.At)} because {Describe(request)}.", ToolTipIcon.Info);
         }
     }
 
@@ -54,6 +68,7 @@ internal sealed class Locker : IDisposable
             return;
         }
         LastLockReason = reason.WireName();
+        _lastRequest = (DateTimeOffset.Now, reason, peerName);
         _log.Info($"locking: {LastLockReason} from {peerName}");
         if (!NativeMethods.LockWorkStation())
         {
@@ -75,8 +90,22 @@ internal sealed class Locker : IDisposable
         NativeMethods.SendMessageTimeoutW(
             NativeMethods.HwndBroadcast, NativeMethods.WmSysCommand, NativeMethods.ScMonitorPower, 2,
             NativeMethods.SmtoAbortIfHung, 1_000, out _);
-        _notify("Lock failed", "The Mac asked this PC to lock, but Windows did not lock. The display was turned off.");
+        var detail = _lastRequest is { } request
+            ? $"At {FormatTime(request.At)} this PC should have locked because {Describe(request)}"
+            : "The Mac asked this PC to lock";
+        _notify("Lock failed", $"{detail}, but Windows did not lock. The display was turned off.", ToolTipIcon.Warning);
     }
+
+    private static string Describe((DateTimeOffset At, LockReason Reason, string PeerName) request) => request.Reason switch
+    {
+        LockReason.Away => $"you walked away from {request.PeerName}",
+        LockReason.LockNow => $"Lock Now was used on {request.PeerName}",
+        _ => $"{request.PeerName} asked it to",
+    };
+
+    /// <summary>Local time; the date too when it was not today.</summary>
+    private static string FormatTime(DateTimeOffset at) =>
+        at.ToString(at.Date == DateTimeOffset.Now.Date ? "HH:mm" : "yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>
     /// True if Group Policy disables Win+L / LockWorkStation (DisableLockWorkstation = 1) for this user.

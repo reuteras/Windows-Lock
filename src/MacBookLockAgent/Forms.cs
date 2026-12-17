@@ -21,7 +21,7 @@ internal sealed class PairingForm : Form
     private readonly Label _status = new() { Dock = DockStyle.Fill, Padding = new Padding(12) };
     private readonly Button _match = new() { Text = "Codes match", AutoSize = true, Visible = false };
     private readonly Button _differ = new() { Text = "Codes differ", AutoSize = true, Visible = false };
-    private readonly Button _close = new() { Text = "Cancel", AutoSize = true, DialogResult = DialogResult.Cancel };
+    private readonly Button _close = new() { Text = "Cancel", AutoSize = true };
 
     public PairingForm(PeerAgent agent, int port)
     {
@@ -45,6 +45,8 @@ internal sealed class PairingForm : Form
 
         _match.Click += (_, _) => _agent.ConfirmCode();
         _differ.Click += (_, _) => _agent.RejectCode();
+        // A modeless window: DialogResult on a button closes only dialogs shown with ShowDialog.
+        _close.Click += (_, _) => Close();
         var buttons = new FlowLayoutPanel
         {
             Dock = DockStyle.Bottom,

@@ -128,7 +128,7 @@ jobs:
             # --no-restore: the solution restore covers both runtime identifiers (see build.yml).
             dotnet publish src/MacBookLockAgent/MacBookLockAgent.csproj -c Release -r "$rid" --no-restore \
               -p:Version="$VERSION" -o "artifacts/$rid"
-            cp "artifacts/$rid/MacBookLockAgent.exe" "release/MacBookLockAgent-$VERSION-$rid.exe"
+            cp "artifacts/$rid/MacBookLockAgent.exe" "release/Windows-Lock-$VERSION-$rid.exe"
           done
           (cd release && sha256sum -- *.exe > SHA256SUMS.txt && cat SHA256SUMS.txt)
 
@@ -194,7 +194,7 @@ jobs:
           that this workflow built it:
 
           ```shell
-          gh attestation verify MacBookLockAgent-@VERSION@-win-x64.exe --repo reuteras/Windows-Lock
+          gh attestation verify Windows-Lock-@VERSION@-win-x64.exe --repo reuteras/Windows-Lock
           ```
           EOF
           sed -i "s/@VERSION@/$VERSION/" notes.md

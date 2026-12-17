@@ -27,6 +27,22 @@ public sealed class VectorTests
     private static string? OptionalString(JsonElement element, string name) =>
         element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 
+    [Fact]
+    public void AckPausedUntilIsOmittedUnlessPaused()
+    {
+        var pc = new PcStatus { Locked = false, AgentVersion = "1.0.0" };
+        var ack = new AckPayload { AckSession = "0a1b2c3d4e5f6071", AckSeq = 1, Timestamp = 1, Pc = pc };
+        Assert.DoesNotContain("paused_until", Encoding.UTF8.GetString(PeerJson.Encode(ack)), StringComparison.Ordinal);
+
+        var paused = ack with { Pc = pc with { PausedUntil = 1_765_897_723_456 } };
+        var json = Encoding.UTF8.GetString(PeerJson.Encode(paused));
+        Assert.Contains("\"paused_until\":1765897723456", json, StringComparison.Ordinal);
+        var decoded = PeerJson.Decode<AckPayload>(Encoding.UTF8.GetBytes(json));
+        Assert.Equal(paused, decoded);
+        Assert.True(decoded!.IsValid);
+        Assert.False((ack with { Pc = pc with { PausedUntil = 0 } }).IsValid);
+    }
+
     /// <summary>Two fresh receivers for the same Mac and key; each frame goes to the one it names.</summary>
     [Fact]
     public void FramesThroughReceiver()

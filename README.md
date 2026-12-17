@@ -23,14 +23,22 @@ Only when MacBook Lock locks the Mac:
 - you pick **Lock Now** in MacBook Lock's menu.
 
 The PC does **not** lock when you lock the Mac some other way (⌃⌘Q, hot corner, screensaver), when the Mac
-sleeps, or when the Mac stops sending. There is no setting to change this, and locking is on as soon as you have
-paired. Each away period locks the PC once: if you unlock the PC while you are still "away" from the Mac, it stays
-unlocked until you come back to the Mac and leave again. Starting the agent (for example at logon) never locks
+sleeps, or when the Mac stops sending. Locking is on as soon as you have paired. Each away period locks the PC
+once: if you unlock the PC while you are still "away" from the Mac, it stays unlocked until you come back to the
+Mac and leave again. Starting the agent (for example at logon) never locks
 the PC for an away period that is already going on.
 
 When you unlock a PC that the agent locked, a Windows notification says when it locked and why, for example
 "This PC was locked at 14:32 because you walked away from Peter's MacBook". If Windows does not lock, the agent turns
 the display off and shows a warning instead.
+
+### Pause
+
+Right-click the padlock → **Pause locking** → **15 minutes**, **1 hour** or **4 hours**, as in MacBook Lock. While
+paused, walking away from the Mac does not lock the PC (and the PC does not lock as soon as the pause ends either);
+**Lock Now** on the Mac still locks it. The menu shows **Resume locking (paused until …)** to end the pause early, and
+a MacBook Lock version that knows about it shows that the PC is paused. A pause ends when the agent restarts, for example after a reboot. Pausing
+MacBook Lock on the Mac pauses the PC too.
 
 ## Requirements
 

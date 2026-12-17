@@ -38,6 +38,23 @@ internal sealed class AgentContext : ApplicationContext
         menu.Items.Add(new ToolStripMenuItem("MacBook Lock Agent") { Enabled = false });
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Status and settings…", null, (_, _) => ShowStatus());
+        // §10.1: the same pause lengths as MacBook Lock. Memory only; Lock Now from the Mac still locks.
+        var pause = new ToolStripMenuItem("Pause locking");
+        pause.DropDownItems.Add("15 minutes", null, (_, _) => _agent.Pause(TimeSpan.FromMinutes(15)));
+        pause.DropDownItems.Add("1 hour", null, (_, _) => _agent.Pause(TimeSpan.FromHours(1)));
+        pause.DropDownItems.Add("4 hours", null, (_, _) => _agent.Pause(TimeSpan.FromHours(4)));
+        var resume = new ToolStripMenuItem("Resume locking") { Visible = false };
+        resume.Click += (_, _) => _agent.Resume();
+        menu.Items.Add(pause);
+        menu.Items.Add(resume);
+        menu.Opening += (_, _) =>
+        {
+            var until = _agent.PausedUntil;
+            pause.Visible = until is null;
+            resume.Visible = until is not null;
+            resume.Text = until is { } end ? $"Resume locking (paused until {end.ToLocalTime():HH:mm})" : "Resume locking";
+        };
+        menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Pair with Mac…", null, (_, _) => Pair());
         menu.Items.Add("Add firewall rule…", null, (_, _) => _ = Firewall.AddRuleAsync(_config.Port, _log));
         menu.Items.Add(autostart);
@@ -58,6 +75,9 @@ internal sealed class AgentContext : ApplicationContext
         _sessions = new SessionWatcher();
         _sessions.LockChanged += locked => _locker.SetLocked(locked);
         _agent = new PeerAgent(_config, _store, _locker, _log, Notify);
+        _agent.PauseChanged += () => _tray.Text = _agent.PausedUntil is { } until
+            ? $"MacBook Lock Agent: paused until {until.ToLocalTime():HH:mm}"
+            : "MacBook Lock Agent";
         _sessions.ActiveChanged += active => _agent.SetSessionActive(active);
 
         _log.Info($"agent {PeerAgent.AgentVersion} started");

@@ -172,7 +172,7 @@ internal sealed class StatusForm : Form
         };
         settings.Controls.Add(new Label
         {
-            Text = "This PC locks when MacBook Lock locks the Mac (walking away, or Lock Now). That cannot be turned off.",
+            Text = "This PC locks when MacBook Lock locks the Mac (walking away, or Lock Now). To stop it for a while, use Pause locking in the tray menu.",
             AutoSize = true,
             MaximumSize = new Size(600, 0),
         });

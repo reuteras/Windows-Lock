@@ -37,35 +37,43 @@ the PC for an away period that is already going on.
 ## Install and pair
 
 1. Download `MacBookLockAgent-<version>-win-x64.exe` (or `win-arm64` for Windows on Arm) from
-   [Releases](https://github.com/reuteras/Windows-Lock/releases), rename it to `MacBookLockAgent.exe` if you like,
-   and put it somewhere permanent, for example `%LOCALAPPDATA%\Programs\MacBookLockAgent\`.
-   The executables are not code-signed: SmartScreen may ask you to confirm (**More info → Run anyway**).
-2. Start it. A blue padlock icon appears in the notification area (click **^** if it is hidden). The agent starts
-   at logon from now on; turn that off in the tray menu if you want.
-3. Right-click the padlock → **Pair with Mac…**. The first time, the agent offers to add the firewall rule (see
-   [Firewall](#firewall)). The pairing window shows this PC's name, its addresses and the port, and stays open for
-   2 minutes.
-4. On the Mac: **MacBook Lock → Settings → Windows PC → Pair…**, and type the PC's name or one of its addresses.
-5. Both screens show a 6-digit code. Check that they are **exactly the same**, then click **Codes match** on both.
+   [Releases](https://github.com/reuteras/Windows-Lock/releases) and run it. The executables are not code-signed:
+   SmartScreen may ask you to confirm (**More info → Run anyway**).
+2. Click **Yes** to install. The file installs itself for your user account, with no administrator rights: it copies
+   itself to `%LOCALAPPDATA%\Programs\MacBookLockAgent\`, starts at every logon from there, and adds **MacBook Lock
+   Agent** under **Settings → Apps**. You can delete the downloaded file afterwards.
+3. The installer offers to add the firewall rule (see [Firewall](#firewall)); this asks for administrator rights once.
+4. The installed agent starts: a blue padlock appears in the notification area (click **^** if it is hidden), and the
+   pairing window opens. It shows this PC's name, its addresses and the port, and stays open for 2 minutes. To open
+   it again later, right-click the padlock → **Pair with Mac…**.
+5. On the Mac: **MacBook Lock → Settings → Windows PC → Pair…**, and type the PC's name or one of its addresses.
+6. Both screens show a 6-digit code. Check that they are **exactly the same**, then click **Codes match** on both.
    If they differ, click **Codes differ**: someone may be interfering, and nothing is paired.
-6. The PC shows "Paired with …" when the Mac confirms.
+7. The PC shows "Paired with …" when the Mac confirms.
 
 Pairing again replaces the old pairing, but only when the new one completes.
+
+## Update and uninstall
+
+- **Update:** download the newer `.exe` and run it. It stops the running agent, replaces the installed copy and
+  starts it again. Your pairing and settings are kept. It asks before replacing a newer version with an older one.
+- **Uninstall:** **Settings → Apps → MacBook Lock Agent → Uninstall**, or right-click the padlock → **Uninstall…**.
+  This removes start at logon, the firewall rule (one administrator prompt), the pairing key, the settings, the log
+  and the program.
 
 ## Firewall
 
 The agent listens on UDP port 47820, and only while it is paired or its pairing window is open. Windows Firewall
-must allow that port for the agent, on private networks only. The agent adds this rule for you once (tray menu →
-**Add firewall rule…**, which asks for administrator rights). To add it yourself, in an administrator PowerShell with
-the path to where you put the exe:
+must allow that port for the agent, on private networks only. The installer offers to add this rule, and the tray
+menu has **Add firewall rule…**; both ask for administrator rights. To add it yourself, in an administrator
+PowerShell:
 
 ```powershell
 New-NetFirewallRule -DisplayName "MacBook Lock Agent" -Direction Inbound -Protocol UDP -LocalPort 47820 `
   -Profile Private -Action Allow -Program "$env:LOCALAPPDATA\Programs\MacBookLockAgent\MacBookLockAgent.exe"
 ```
 
-Add `-RemoteAddress <Mac IP>` to accept traffic only from your Mac. If you move the exe or change the port, add the
-rule again.
+Add `-RemoteAddress <Mac IP>` to accept traffic only from your Mac. If you change the port, add the rule again.
 
 ## Settings
 
@@ -122,6 +130,9 @@ dotnet run --project tests/PeerLink.Tests                                  # pro
 dotnet build WindowsLock.slnx -c Release                                    # Windows only
 dotnet restore WindowsLock.slnx && dotnet publish src/MacBookLockAgent/MacBookLockAgent.csproj -c Release -r win-x64 --no-restore -o artifacts/win-x64
 ```
+
+A built exe started from anywhere but the install folder offers to install itself. Start it with `--run` to run it in
+place instead, for example while developing.
 
 ### Releasing
 

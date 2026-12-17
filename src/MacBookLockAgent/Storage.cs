@@ -52,19 +52,14 @@ internal sealed class AgentConfig
     /// <summary>The one-time offer to add the firewall rule has been made (§12).</summary>
     public bool FirewallOffered { get; set; }
 
-    /// <summary>True when there was no config.json yet: a first start.</summary>
-    [JsonIgnore]
-    public bool IsNew { get; private set; }
-
     public long SkewWindowMs => SkewWindowSeconds * 1000L;
 
     public static AgentConfig Load()
     {
         AgentConfig config;
-        var exists = File.Exists(AgentPaths.Config);
         try
         {
-            config = exists
+            config = File.Exists(AgentPaths.Config)
                 ? JsonSerializer.Deserialize<AgentConfig>(File.ReadAllBytes(AgentPaths.Config), AgentPaths.Json) ?? new()
                 : new();
         }
@@ -72,7 +67,6 @@ internal sealed class AgentConfig
         {
             config = new();
         }
-        config.IsNew = !exists;
         config.Save();
         return config;
     }

@@ -131,7 +131,7 @@ internal sealed class StatusForm : Form
     private readonly TextBox _status = new() { Multiline = true, ReadOnly = true, Dock = DockStyle.Fill, ScrollBars = ScrollBars.Vertical };
     private readonly System.Windows.Forms.Timer _refresh = new() { Interval = 1_000 };
 
-    public StatusForm(AgentConfig config, PeerAgent agent, Action saved)
+    public StatusForm(AgentConfig config, PeerAgent agent, Updater updater, Action saved)
     {
         _config = config;
         _agent = agent;
@@ -159,6 +159,20 @@ internal sealed class StatusForm : Form
                     "MacBook Lock Agent", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
         };
+        var updates = new CheckBox
+        {
+            Text = "Check for new versions once a day",
+            Checked = config.CheckForUpdates,
+            AutoSize = true,
+            Padding = new Padding(0, 4, 0, 0),
+        };
+        updates.CheckedChanged += (_, _) =>
+        {
+            _config.CheckForUpdates = updates.Checked;
+            _config.Save();
+        };
+        var checkNow = new Button { Text = "Check now", AutoSize = true };
+        checkNow.Click += (_, _) => _ = updater.CheckAsync(userInitiated: true);
         var remove = new Button { Text = "Remove Mac", AutoSize = true };
         remove.Click += (_, _) => RemoveMac();
 
@@ -180,6 +194,7 @@ internal sealed class StatusForm : Form
             new Label { Text = "UDP port", AutoSize = true, Padding = new Padding(0, 6, 0, 0) }, port,
             new Label { Text = "Clock skew (s)", AutoSize = true, Padding = new Padding(12, 6, 0, 0) }, skew,
             save));
+        settings.Controls.Add(Row(updates, checkNow));
         settings.Controls.Add(remove);
 
         Controls.Add(_status);
@@ -230,4 +245,65 @@ internal sealed class StatusForm : Form
         }
         base.Dispose(disposing);
     }
+}
+
+/// <summary>"A new version is available": version, release notes and Install and restart / Later / Skip this version.</summary>
+internal sealed class UpdateForm : Form
+{
+    public UpdateForm(PeerLink.UpdateRelease release, string currentVersion)
+    {
+        Text = "Windows-Lock update";
+        Icon = AppIcon.Window;
+        StartPosition = FormStartPosition.CenterScreen;
+        ClientSize = new Size(560, 400);
+        MinimizeBox = false;
+
+        var heading = new Label
+        {
+            Text = $"Windows-Lock {release.Version.ToString(3)} is available. You have {currentVersion}.",
+            Dock = DockStyle.Top,
+            Height = 40,
+            Padding = new Padding(12, 12, 12, 0),
+            Font = new Font(Font, FontStyle.Bold),
+        };
+        var notes = new TextBox
+        {
+            Text = release.Notes.ReplaceLineEndings("\r\n"),
+            Multiline = true,
+            ReadOnly = true,
+            ScrollBars = ScrollBars.Vertical,
+            Dock = DockStyle.Fill,
+        };
+        var body = new Panel { Dock = DockStyle.Fill, Padding = new Padding(12, 4, 12, 4) };
+        body.Controls.Add(notes);
+
+        var install = new Button { Text = "Install and restart", AutoSize = true };
+        var later = new Button { Text = "Later", AutoSize = true };
+        var skip = new Button { Text = "Skip this version", AutoSize = true };
+        install.Click += (_, _) =>
+        {
+            Install?.Invoke();
+            Close();
+        };
+        later.Click += (_, _) => Close();
+        skip.Click += (_, _) =>
+        {
+            Skip?.Invoke();
+            Close();
+        };
+        var buttons = new FlowLayoutPanel { Dock = DockStyle.Bottom, FlowDirection = FlowDirection.RightToLeft, Height = 44, Padding = new Padding(6) };
+        buttons.Controls.Add(install);
+        buttons.Controls.Add(later);
+        buttons.Controls.Add(skip);
+
+        Controls.Add(body);
+        Controls.Add(heading);
+        Controls.Add(buttons);
+        AcceptButton = install;
+        CancelButton = later;
+    }
+
+    public event Action? Install;
+
+    public event Action? Skip;
 }

@@ -10,6 +10,7 @@ internal sealed class AgentContext : ApplicationContext
     private readonly Locker _locker;
     private readonly SessionWatcher _sessions;
     private readonly PeerAgent _agent;
+    private readonly Updater _updater;
     private readonly EventWaitHandle _exitSignal;
     private readonly System.Windows.Forms.Timer _exitWatch = new() { Interval = 500 };
     private StatusForm? _status;
@@ -55,6 +56,11 @@ internal sealed class AgentContext : ApplicationContext
         menu.Items.Add("Add firewall rule…", null, (_, _) => _ = Firewall.AddRuleAsync(_config.Port, _log));
         menu.Items.Add(autostart);
         menu.Items.Add(new ToolStripSeparator());
+        // Their handlers are connected below, once the updater exists.
+        var checkUpdates = new ToolStripMenuItem("Check for updates…");
+        var updateAvailable = new ToolStripMenuItem("Update available…") { Visible = false };
+        menu.Items.Add(checkUpdates);
+        menu.Items.Add(updateAvailable);
         menu.Items.Add("Uninstall…", null, (_, _) => Installer.StartUninstall());
         menu.Items.Add("Exit", null, (_, _) => ExitThread());
 
@@ -77,8 +83,15 @@ internal sealed class AgentContext : ApplicationContext
             item.Click += (_, _) => _agent.Pause(length);
         }
         resume.Click += (_, _) => _agent.Resume();
+        _updater = new Updater(_config, _log);
+        checkUpdates.Click += (_, _) => _ = _updater.CheckAsync(userInitiated: true);
+        updateAvailable.Click += (_, _) => _updater.OfferAvailable();
         menu.Opening += (_, _) =>
         {
+            updateAvailable.Visible = _updater.Available is not null;
+            updateAvailable.Text = _updater.Available is { } release
+                ? $"Update available: {release.Version.ToString(3)}…"
+                : "Update available…";
             var until = _agent.PausedUntil;
             pause.Visible = until is null;
             resume.Visible = until is not null;
@@ -96,6 +109,7 @@ internal sealed class AgentContext : ApplicationContext
             Notify("Locking is disabled", "Group Policy prevents this PC from locking. MacBook Lock cannot lock it.");
         }
         _agent.Reload();
+        _ = CheckForUpdatesSoonAsync();
         if (!_agent.IsPaired)
         {
             if (firstRun)
@@ -107,6 +121,13 @@ internal sealed class AgentContext : ApplicationContext
                 Notify("Not paired yet", "Right-click the padlock icon and choose \"Pair with Mac…\".");
             }
         }
+    }
+
+    /// <summary>The daily update check (if on), a little after start so it never delays logon.</summary>
+    private async Task CheckForUpdatesSoonAsync()
+    {
+        await Task.Delay(TimeSpan.FromMinutes(2));
+        await _updater.CheckIfDueAsync();
     }
 
     private void Notify(string title, string text) => Notify(title, text, ToolTipIcon.Info);
@@ -147,7 +168,7 @@ internal sealed class AgentContext : ApplicationContext
             _status.Activate();
             return;
         }
-        _status = new StatusForm(_config, _agent, () =>
+        _status = new StatusForm(_config, _agent, _updater, () =>
         {
             _config.Save();
             _agent.Reload();
@@ -160,6 +181,7 @@ internal sealed class AgentContext : ApplicationContext
         if (disposing)
         {
             _exitWatch.Dispose();
+            _updater.Dispose();
             _exitSignal.Dispose();
             _pairing?.Dispose();
             _agent.Dispose();

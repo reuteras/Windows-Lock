@@ -34,13 +34,20 @@ internal static class Installer
     // Install and update -------------------------------------------------------------------
 
     /// <summary>Installs or updates from the running exe, then starts the installed copy. False if nothing was installed.</summary>
-    public static bool Install()
+    /// <param name="silent">From the update check, which already asked: no question, no downgrade, no pairing window.</param>
+    public static bool Install(bool silent = false)
     {
         if (Environment.ProcessPath is not { } source)
         {
             return false;
         }
         var installed = InstalledVersion();
+        if (silent && installed is { } current && current > OwnVersion)
+        {
+            MessageBox.Show($"A newer MacBook Lock Agent ({Format(current)}) is already installed.", Title,
+                MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return false;
+        }
         var prompt = installed switch
         {
             null => $"Install MacBook Lock Agent {DisplayVersion} for {Environment.UserName}?\n\n"
@@ -51,7 +58,7 @@ internal static class Installer
             { } newer => $"A newer MacBook Lock Agent ({Format(newer)}) is installed. Replace it with the older {DisplayVersion}?",
         };
         var downgrade = installed is not null && installed > OwnVersion;
-        if (MessageBox.Show(prompt, Title, MessageBoxButtons.YesNo, downgrade ? MessageBoxIcon.Warning : MessageBoxIcon.Question,
+        if (!silent && MessageBox.Show(prompt, Title, MessageBoxButtons.YesNo, downgrade ? MessageBoxIcon.Warning : MessageBoxIcon.Question,
                 downgrade ? MessageBoxDefaultButton.Button2 : MessageBoxDefaultButton.Button1) != DialogResult.Yes)
         {
             return false;
@@ -101,7 +108,7 @@ internal static class Installer
             }
         }
 
-        Process.Start(new ProcessStartInfo(InstalledPath, "--first-run")
+        Process.Start(new ProcessStartInfo(InstalledPath, silent ? "" : "--first-run")
         {
             UseShellExecute = false,
             WorkingDirectory = InstallDirectory,

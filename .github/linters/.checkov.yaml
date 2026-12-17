@@ -1,0 +1,7 @@
+---
+# super-linter's default: don't report passed checks in output.
+quiet: true
+# Published test values only (fixed test keys and what is derived from them), copied from
+# MacBook-lock where they are generated.
+skip-path:
+  - tests/vectors/vectors.json

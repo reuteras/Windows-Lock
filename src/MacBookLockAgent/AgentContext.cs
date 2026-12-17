@@ -1,3 +1,6 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Text;
 using Microsoft.Win32;
 
 namespace MacBookLockAgent;
@@ -11,14 +14,19 @@ internal sealed class AgentContext : ApplicationContext
     private readonly NotifyIcon _tray;
     private readonly Locker _locker;
     private readonly SessionWatcher _sessions;
-    private readonly MdnsAdvertiser _mdns;
     private readonly PeerAgent _agent;
     private StatusForm? _status;
+    private PairingForm? _pairing;
 
     public AgentContext()
     {
         _config = AgentConfig.Load();
-        _store = PeerStore.Load();
+        _store = PeerStore.Load(_log);
+        // §12: start at logon is on by default; the tray menu turns it off.
+        if (_config.IsNew)
+        {
+            Autostart.Set(true);
+        }
 
         var autostart = new ToolStripMenuItem("Start at logon") { CheckOnClick = true, Checked = Autostart.IsEnabled };
         autostart.CheckedChanged += (_, _) => Autostart.Set(autostart.Checked);
@@ -27,6 +35,7 @@ internal sealed class AgentContext : ApplicationContext
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Status and settings…", null, (_, _) => ShowStatus());
         menu.Items.Add("Pair with Mac…", null, (_, _) => Pair());
+        menu.Items.Add("Add firewall rule…", null, (_, _) => _ = Firewall.AddRuleAsync(_config.Port, _log));
         menu.Items.Add(autostart);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Exit", null, (_, _) => ExitThread());
@@ -43,21 +52,8 @@ internal sealed class AgentContext : ApplicationContext
         _locker = new Locker(_log, Notify);
         _sessions = new SessionWatcher();
         _sessions.LockChanged += locked => _locker.SetLocked(locked);
-        _mdns = new MdnsAdvertiser(_log);
         _agent = new PeerAgent(_config, _store, _locker, _log, Notify);
         _sessions.ActiveChanged += active => _agent.SetSessionActive(active);
-        _agent.ListeningChanged += listening =>
-        {
-            if (listening)
-            {
-                _mdns.Register(Environment.MachineName, _config.Port, _config.AgentId);
-            }
-            else
-            {
-                _mdns.Unregister();
-            }
-        };
-        SystemEvents.SessionEnding += (_, _) => _mdns.Unregister();
 
         _log.Info($"agent {PeerAgent.AgentVersion} started");
         if (Locker.IsLockDisabledByPolicy())
@@ -66,7 +62,7 @@ internal sealed class AgentContext : ApplicationContext
             Notify("Locking is disabled", "Group Policy prevents this PC from locking. MacBook Lock cannot lock it.");
         }
         _agent.Reload();
-        if (_store.Peers.Count == 0)
+        if (!_agent.IsPaired)
         {
             Notify("Not paired yet", "Right-click the padlock icon and choose \"Pair with Mac…\".");
         }
@@ -76,20 +72,28 @@ internal sealed class AgentContext : ApplicationContext
 
     private void Pair()
     {
-        using var dialog = new PairDialog();
-        if (dialog.ShowDialog() != DialogResult.OK || dialog.Code is not { } code)
+        if (_pairing is { IsDisposed: false })
         {
+            _pairing.Activate();
             return;
         }
-        _store.Add(code);
-        Array.Clear(code.Key);
-        _log.Info($"paired with Mac {code.SenderId}");
-        _agent.Reload();
-        MessageBox.Show(
-            $"Paired. On the Mac, pick \"{Environment.MachineName}\" under Linked computers, "
-            + $"or enter this PC's address with port {_config.Port}.\n\n"
-            + "If nothing arrives, allow inbound UDP on that port in Windows Firewall (Private networks).",
-            "MacBook Lock Agent", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        // §12: offer the firewall rule once, before the first pairing needs it.
+        if (!_config.FirewallOffered)
+        {
+            _config.FirewallOffered = true;
+            _config.Save();
+            var answer = MessageBox.Show(
+                "The Mac reaches this PC on UDP port " + _config.Port + ". Windows Firewall blocks it unless a rule allows it.\n\n"
+                + "Add a rule now? It allows only this program, only on Private networks, and needs administrator rights once.\n"
+                + "You can add it later from the tray menu.",
+                "MacBook Lock Agent", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+            if (answer == DialogResult.Yes)
+            {
+                _ = Firewall.AddRuleAsync(_config.Port, _log);
+            }
+        }
+        _pairing = new PairingForm(_agent, _config.Port);
+        _pairing.Show();
     }
 
     private void ShowStatus()
@@ -99,7 +103,7 @@ internal sealed class AgentContext : ApplicationContext
             _status.Activate();
             return;
         }
-        _status = new StatusForm(_config, _store, _agent, () =>
+        _status = new StatusForm(_config, _agent, () =>
         {
             _config.Save();
             _agent.Reload();
@@ -111,8 +115,8 @@ internal sealed class AgentContext : ApplicationContext
     {
         if (disposing)
         {
+            _pairing?.Dispose();
             _agent.Dispose();
-            _mdns.Dispose();
             _sessions.Dispose();
             _locker.Dispose();
             _status?.Dispose();
@@ -149,6 +153,78 @@ internal static class Autostart
         else
         {
             key.DeleteValue(ValueName, throwOnMissingValue: false);
+        }
+    }
+}
+
+/// <summary>
+/// The inbound firewall rule (§12): UDP, one port, Private profile only, scoped to this program.
+/// Added through one elevated PowerShell call (a UAC prompt); the agent itself never runs elevated.
+/// </summary>
+internal static class Firewall
+{
+    private const string RuleName = "MacBook Lock Agent";
+
+    /// <summary>
+    /// Asynchronous: the UI thread also handles the network, so it must never block on the
+    /// elevated process (a lock request could wait behind it).
+    /// </summary>
+    public static async Task AddRuleAsync(int port, AgentLog log)
+    {
+        if (Environment.ProcessPath is not { } program)
+        {
+            return;
+        }
+        // Single quotes in PowerShell: the only character to escape is the quote itself.
+        static string Quote(string value) => "'" + value.Replace("'", "''", StringComparison.Ordinal) + "'";
+        var script =
+            $"Remove-NetFirewallRule -DisplayName {Quote(RuleName)} -ErrorAction SilentlyContinue; "
+            + $"New-NetFirewallRule -DisplayName {Quote(RuleName)} -Direction Inbound -Action Allow -Protocol UDP "
+            + $"-LocalPort {port} -Profile Private -Program {Quote(program)} | Out-Null";
+        var powershell = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
+        try
+        {
+            using var process = Process.Start(new ProcessStartInfo
+            {
+                FileName = powershell,
+                // -EncodedCommand avoids every quoting problem with the path.
+                Arguments = "-NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand "
+                    + Convert.ToBase64String(Encoding.Unicode.GetBytes(script)),
+                UseShellExecute = true,
+                Verb = "runas",
+                WindowStyle = ProcessWindowStyle.Hidden,
+            });
+            if (process is null)
+            {
+                return;
+            }
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+            try
+            {
+                await process.WaitForExitAsync(timeout.Token);
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            if (process.HasExited && process.ExitCode == 0)
+            {
+                log.Info($"firewall rule added: UDP {port}, Private profile, {program}");
+                MessageBox.Show(
+                    $"Windows Firewall now allows UDP port {port} for this program on Private networks.",
+                    "MacBook Lock Agent", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+            else
+            {
+                log.Warn("adding the firewall rule failed or timed out");
+                MessageBox.Show(
+                    "The firewall rule could not be added. See the README for the command to run yourself.",
+                    "MacBook Lock Agent", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+        catch (Win32Exception exception)
+        {
+            // 1223: the user said no at the UAC prompt.
+            log.Warn($"firewall rule not added: {exception.Message}");
         }
     }
 }

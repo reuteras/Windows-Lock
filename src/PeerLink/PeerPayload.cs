@@ -3,15 +3,17 @@ using System.Text.Json.Serialization;
 
 namespace PeerLink;
 
-/// <summary>The state flags a Mac publishes (§6). Independent, so the agent applies its own policy.</summary>
+/// <summary>The state flags a Mac publishes (§6). Only <see cref="Away"/> can make the agent lock.</summary>
 public sealed record PeerFlags
 {
+    /// <summary>MacBook Lock locked the Mac automatically, and the device has not come back yet.</summary>
     [JsonPropertyName("away")] public required bool Away { get; init; }
-    [JsonPropertyName("mac_locked")] public required bool MacLocked { get; init; }
+    /// <summary>The Mac is about to sleep. Informational: the agent never locks on it.</summary>
     [JsonPropertyName("sleeping")] public required bool Sleeping { get; init; }
+    /// <summary>Automatic locking is off on the Mac. Informational: while set, the Mac never sends away.</summary>
     [JsonPropertyName("disabled")] public required bool Disabled { get; init; }
 
-    public static PeerFlags None { get; } = new() { Away = false, MacLocked = false, Sleeping = false, Disabled = false };
+    public static PeerFlags None { get; } = new() { Away = false, Sleeping = false, Disabled = false };
 }
 
 /// <summary>Why a STATE message was sent (§8.3).</summary>

@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -14,7 +15,9 @@ internal static class AgentPaths
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MacBookLockAgent");
 
     public static string Config => Path.Combine(Directory, "config.json");
-    public static string Peers => Path.Combine(Directory, "peers.json");
+    public static string Peer => Path.Combine(Directory, "peer.json");
+    /// <summary>Draft v1 kept several Macs here, with keys from the copied pairing string.</summary>
+    public static string LegacyPeers => Path.Combine(Directory, "peers.json");
     public static string Log => Path.Combine(Directory, "agent.log");
 
     public static readonly JsonSerializerOptions Json = new()
@@ -34,41 +37,34 @@ internal static class AgentPaths
     }
 }
 
-/// <summary>Policy and network settings (§10.1, §12), stored in config.json.</summary>
+/// <summary>
+/// Settings (§10.1, §12), stored in config.json. There is no lock option: the agent always locks
+/// on a new away episode and on lock_now once paired (G3).
+/// </summary>
 internal sealed class AgentConfig
 {
     public const int DefaultPort = 47820;
 
-    /// <summary>This agent's sender_id in ACKs. Not secret.</summary>
+    /// <summary>This agent's sender_id, kept across re-pairing. Not secret.</summary>
     public Guid AgentId { get; set; } = Guid.NewGuid();
     public int Port { get; set; } = DefaultPort;
-    /// <summary>Optional local address to bind to; all interfaces when empty.</summary>
-    public string? BindAddress { get; set; }
-    public bool LockOnAway { get; set; } = true;
-    public bool LockOnMacLocked { get; set; }
-    public bool LockOnSleeping { get; set; }
-    public bool LockOnTimeout { get; set; }
-    public int TimeoutSeconds { get; set; } = 30;
-    public bool RespectDisabled { get; set; } = true;
     public int SkewWindowSeconds { get; set; } = 30;
+    /// <summary>The one-time offer to add the firewall rule has been made (§12).</summary>
+    public bool FirewallOffered { get; set; }
 
-    public LockPolicyOptions ToPolicyOptions() => new()
-    {
-        LockOnAway = LockOnAway,
-        LockOnMacLocked = LockOnMacLocked,
-        LockOnSleeping = LockOnSleeping,
-        TimeoutMs = LockOnTimeout ? TimeoutSeconds * 1000L : null,
-        RespectDisabled = RespectDisabled,
-    };
+    /// <summary>True when there was no config.json yet: a first start.</summary>
+    [JsonIgnore]
+    public bool IsNew { get; private set; }
 
     public long SkewWindowMs => SkewWindowSeconds * 1000L;
 
     public static AgentConfig Load()
     {
         AgentConfig config;
+        var exists = File.Exists(AgentPaths.Config);
         try
         {
-            config = File.Exists(AgentPaths.Config)
+            config = exists
                 ? JsonSerializer.Deserialize<AgentConfig>(File.ReadAllBytes(AgentPaths.Config), AgentPaths.Json) ?? new()
                 : new();
         }
@@ -76,11 +72,8 @@ internal sealed class AgentConfig
         {
             config = new();
         }
-        config.Clamp();
-        if (!File.Exists(AgentPaths.Config))
-        {
-            config.Save();
-        }
+        config.IsNew = !exists;
+        config.Save();
         return config;
     }
 
@@ -97,70 +90,73 @@ internal sealed class AgentConfig
             AgentId = Guid.NewGuid();
         }
         Port = Math.Clamp(Port, 1024, 65535);
-        TimeoutSeconds = Math.Clamp(TimeoutSeconds, 10, (int)(PeerTiming.MaxTimeoutMs / 1000));
         SkewWindowSeconds = Math.Clamp(
             SkewWindowSeconds, (int)(PeerTiming.MinSkewWindowMs / 1000), (int)(PeerTiming.MaxSkewWindowMs / 1000));
     }
 }
 
-/// <summary>A paired Mac as stored in peers.json. The key is DPAPI-protected (CurrentUser).</summary>
-internal sealed record StoredPeer(Guid SenderId, string? Name, string ProtectedKey, DateTimeOffset PairedAt);
+/// <summary>The paired Mac as stored in peer.json. The key is DPAPI-protected (CurrentUser).</summary>
+internal sealed record StoredPeer(Guid SenderId, string Name, string ProtectedKey, DateTimeOffset PairedAt);
 
-/// <summary>Paired Macs (§9.5). Keys never leave this class unprotected except to the receiver.</summary>
+/// <summary>The one paired Mac (§9.7). The key never leaves this class unprotected except to the receiver.</summary>
 internal sealed class PeerStore
 {
-    private List<StoredPeer> _peers = [];
+    public StoredPeer? Peer { get; private set; }
 
-    public IReadOnlyList<StoredPeer> Peers => _peers;
-
-    public static PeerStore Load()
+    public static PeerStore Load(AgentLog log)
     {
         var store = new PeerStore();
         try
         {
-            if (File.Exists(AgentPaths.Peers))
+            if (File.Exists(AgentPaths.Peer))
             {
-                store._peers = JsonSerializer.Deserialize<List<StoredPeer>>(
-                    File.ReadAllBytes(AgentPaths.Peers), AgentPaths.Json) ?? [];
+                store.Peer = JsonSerializer.Deserialize<StoredPeer>(File.ReadAllBytes(AgentPaths.Peer), AgentPaths.Json);
             }
         }
         catch (JsonException)
         {
-            store._peers = [];
+            log.Warn("peer.json is not valid; pair again");
+        }
+        // Keys from draft v1 pairing strings are never used by v2: delete them rather than keep them on disk.
+        if (File.Exists(AgentPaths.LegacyPeers))
+        {
+            try
+            {
+                File.Delete(AgentPaths.LegacyPeers);
+                log.Info("removed peers.json from draft v1; pair again with the Mac");
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                log.Warn($"could not remove peers.json from draft v1: {exception.Message}");
+            }
         }
         return store;
     }
 
-    /// <summary>Adds a Mac, or replaces it (re-pairing) and its key.</summary>
-    public void Add(PairingCode code)
+    /// <summary>Replaces the paired Mac and its key. Called only when a pairing completes (§9.2).</summary>
+    public void Set(Guid senderId, string name, ReadOnlySpan<byte> key)
     {
-        var protectedKey = Convert.ToBase64String(Dpapi.Protect(code.Key));
-        _peers.RemoveAll(p => p.SenderId == code.SenderId);
-        _peers.Add(new StoredPeer(code.SenderId, null, protectedKey, DateTimeOffset.UtcNow));
-        Save();
-    }
-
-    public void Remove(Guid senderId)
-    {
-        _peers.RemoveAll(p => p.SenderId == senderId);
-        Save();
-    }
-
-    public void SetName(Guid senderId, string name)
-    {
-        var index = _peers.FindIndex(p => p.SenderId == senderId);
-        if (index >= 0 && _peers[index].Name != name)
+        var raw = key.ToArray();
+        try
         {
-            _peers[index] = _peers[index] with { Name = name };
-            Save();
+            Peer = new StoredPeer(senderId, name, Convert.ToBase64String(Dpapi.Protect(raw)), DateTimeOffset.UtcNow);
         }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(raw);
+        }
+        AgentPaths.WriteAtomically(AgentPaths.Peer, JsonSerializer.SerializeToUtf8Bytes(Peer, AgentPaths.Json));
     }
 
-    /// <summary>The raw key. The caller hands it to the receiver and keeps no other copy.</summary>
-    public static byte[] UnprotectKey(StoredPeer peer) => Dpapi.Unprotect(Convert.FromBase64String(peer.ProtectedKey));
+    /// <summary>Unpairs: deletes the key (§9.6).</summary>
+    public void Remove()
+    {
+        Peer = null;
+        File.Delete(AgentPaths.Peer);
+    }
 
-    private void Save() =>
-        AgentPaths.WriteAtomically(AgentPaths.Peers, JsonSerializer.SerializeToUtf8Bytes(_peers, AgentPaths.Json));
+    /// <summary>The raw key. The caller hands it to the receiver and zeroes this copy.</summary>
+    public static byte[] UnprotectKey(StoredPeer peer) => Dpapi.Unprotect(Convert.FromBase64String(peer.ProtectedKey));
 }
 
 /// <summary>
@@ -169,7 +165,7 @@ internal sealed class PeerStore
 /// </summary>
 internal static class Dpapi
 {
-    private static readonly byte[] Entropy = Encoding.UTF8.GetBytes("MacBookLockAgent.peer.v1");
+    private static readonly byte[] Entropy = Encoding.UTF8.GetBytes("MacBookLockAgent.peer.v2");
 
     public static byte[] Protect(byte[] data) => Transform(data, protect: true);
 

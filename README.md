@@ -72,22 +72,22 @@ rule again.
 Right-click the padlock → **Status and settings…** shows the paired Mac, whether it is responding, its state
 (near, away, asleep) and counters of dropped messages. The only settings are:
 
-| Setting          | Default | Effect                                                                     |
-| ---------------- | ------- | -------------------------------------------------------------------------- |
-| UDP port         | 47820   | Must match the port the Mac sends to.                                      |
-| Clock skew       | 30 s    | Messages whose timestamp is further off than this are rejected (5–300 s).  |
-| Start at logon   | On      | In the tray menu.                                                          |
-| **Remove Mac**   |         | Deletes the pairing key; the agent closes its port.                        |
+| Setting        | Default | Effect                                                                    |
+| -------------- | ------- | ------------------------------------------------------------------------- |
+| UDP port       | 47820   | Must match the port the Mac sends to.                                     |
+| Clock skew     | 30 s    | Messages whose timestamp is further off than this are rejected (5–300 s). |
+| Start at logon | On      | In the tray menu.                                                         |
+| **Remove Mac** |         | Deletes the pairing key; the agent closes its port.                       |
 
 ## Files
 
 All under `%LOCALAPPDATA%\MacBookLockAgent\`:
 
-| File          | Contents                                                                                |
-| ------------- | --------------------------------------------------------------------------------------- |
-| `config.json` | Settings and this agent's ID.                                                           |
-| `peer.json`   | The paired Mac. The key is encrypted with Windows DPAPI for your user account only.     |
-| `agent.log`   | Log, capped at 1 MB with one older file (`agent.log.1`). Never contains keys or codes.  |
+| File          | Contents                                                                               |
+| ------------- | -------------------------------------------------------------------------------------- |
+| `config.json` | Settings and this agent's ID.                                                          |
+| `peer.json`   | The paired Mac. The key is encrypted with Windows DPAPI for your user account only.    |
+| `agent.log`   | Log, capped at 1 MB with one older file (`agent.log.1`). Never contains keys or codes. |
 
 An older `peers.json` from the first draft is deleted at startup; pair again with the Mac.
 
@@ -130,16 +130,16 @@ Actions → **Release** → **Run workflow** on `main`: pick a bump type (patch,
 commit and publishes a GitHub release with `SHA256SUMS.txt` and a build provenance attestation. Pushing a tag
 (`git tag v0.2.0 && git push origin v0.2.0`) does the same.
 
-| Path                      | Contents                                                                           |
-| ------------------------- | ---------------------------------------------------------------------------------- |
-| `src/PeerLink`            | Protocol core: frames, payloads, replay guard, lock policy, pairing. Any OS.       |
-| `src/MacBookLockAgent`    | The tray app: UDP listener, pairing window, locking, session events, DPAPI.        |
-| `tests/PeerLink.Tests`    | Unit tests and the shared test vectors.                                            |
-| `tests/vectors`           | Copy of the vectors generated in MacBook-lock; CI checks it is current.            |
-| `scripts/sync-vectors.sh` | Updates the copy from MacBook-lock `main` (or another branch).                     |
-| `assets/AppIcon`          | App icon: SVG sources (full and small art) and the `AppIcon.ico` the exe uses.     |
-| `scripts/make_ico.py`     | Packs PNG renders of the SVGs into `AppIcon.ico`.                                  |
-| `assets/social-preview.*` | GitHub social preview image; upload the PNG in **Settings → Social preview**.      |
+| Path                      | Contents                                                                       |
+| ------------------------- | ------------------------------------------------------------------------------ |
+| `src/PeerLink`            | Protocol core: frames, payloads, replay guard, lock policy, pairing. Any OS.   |
+| `src/MacBookLockAgent`    | The tray app: UDP listener, pairing window, locking, session events, DPAPI.    |
+| `tests/PeerLink.Tests`    | Unit tests and the shared test vectors.                                        |
+| `tests/vectors`           | Copy of the vectors generated in MacBook-lock; CI checks it is current.        |
+| `scripts/sync-vectors.sh` | Updates the copy from MacBook-lock `main` (or another branch).                 |
+| `assets/AppIcon`          | App icon: SVG sources (full and small art) and the `AppIcon.ico` the exe uses. |
+| `scripts/make_ico.py`     | Packs PNG renders of the SVGs into `AppIcon.ico`.                              |
+| `assets/social-preview.*` | GitHub social preview image; upload the PNG in **Settings → Social preview**.  |
 
 ## License
 

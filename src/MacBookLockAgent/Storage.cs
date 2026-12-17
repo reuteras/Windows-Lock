@@ -51,6 +51,11 @@ internal sealed class AgentConfig
     public int SkewWindowSeconds { get; set; } = 30;
     /// <summary>The one-time offer to add the firewall rule has been made (§12).</summary>
     public bool FirewallOffered { get; set; }
+    /// <summary>Check GitHub for a new release once a day. Off by default, as in MacBook Lock.</summary>
+    public bool CheckForUpdates { get; set; }
+    public DateTimeOffset? LastUpdateCheck { get; set; }
+    /// <summary>A version the user chose to skip; the daily check does not offer it again.</summary>
+    public string? SkippedVersion { get; set; }
 
     public long SkewWindowMs => SkewWindowSeconds * 1000L;
 

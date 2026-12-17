@@ -69,9 +69,36 @@ Pairing again replaces the old pairing, but only when the new one completes.
 
 - **Update:** download the newer `.exe` and run it. It stops the running agent, replaces the installed copy and
   starts it again. Your pairing and settings are kept. It asks before replacing a newer version with an older one.
+  Or let the agent look for updates (below).
 - **Uninstall:** **Settings → Apps → MacBook Lock Agent → Uninstall**, or right-click the padlock → **Uninstall…**.
   This removes start at logon, the firewall rule (one administrator prompt), the pairing key, the settings, the log
   and the program.
+
+### Automatic update check
+
+The agent can look for new versions on GitHub. It is off by default, as in MacBook Lock.
+
+1. Right-click the padlock → **Status and settings…** and turn on **Check for new versions once a day**. Or choose
+   **Check for updates…** in the tray menu (or **Check now** in the status window) whenever you like.
+2. When there is a newer release, a window shows its version and release notes, with three choices:
+   - **Install and restart** downloads and installs it (see below).
+   - **Later** does nothing now. The tray menu shows **Update available: …** so you can install it from there.
+   - **Skip this version** stops the daily check offering that version. A check you start yourself still shows it.
+
+The check asks `api.github.com` for the latest release of this repository. It sends no personal data and downloads
+nothing until you click **Install and restart**. Prereleases are never offered.
+
+What **Install and restart** does:
+
+1. Downloads the `.exe` for your PC (x64 or arm64) and `SHA256SUMS.txt` from this repository's GitHub releases page
+   (no other address is accepted), and checks that the `.exe` matches its checksum and has the expected version. A
+   download larger than 300 MiB is stopped.
+2. Runs the new `.exe` in update mode: it stops the agent, replaces the installed copy and starts it again, as when
+   you run a downloaded `.exe` yourself. Your pairing and settings are kept.
+
+If a step fails, the installed version is left as it was and you see why; every step is written to the log. The
+release builds are not code-signed, so the checks prove that the download is complete and came from this
+repository's releases page over HTTPS. They cannot prove who built it the way a code signature would.
 
 ## Firewall
 

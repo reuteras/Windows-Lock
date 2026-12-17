@@ -81,12 +81,11 @@ public sealed class PeerFrameTests
     [Fact]
     public void RandomInputIsRejected()
     {
-        var receiver = new PeerReceiver();
-        receiver.Pair(_sender, _key);
+        using var receiver = new PeerReceiver(PeerMessageType.State, _sender, _key);
         const long now = 1_765_894_125_000;
         var payload = Encoding.UTF8.GetBytes(
             "{\"v\":1,\"session\":\"b3f1c2d4e5a6f708\",\"seq\":1,\"ts\":1765894125000,"
-            + "\"state\":{\"away\":false,\"mac_locked\":false,\"sleeping\":false,\"disabled\":false},"
+            + "\"state\":{\"away\":false,\"sleeping\":false,\"disabled\":false},"
             + "\"reason\":\"heartbeat\",\"episode\":0,\"interval_ms\":5000}");
         var valid = PeerFrame.Seal(PeerMessageType.State, _sender, payload, _key);
         for (var round = 0; round < 20_000; round++)
@@ -113,5 +112,36 @@ public sealed class PeerFrameTests
             Assert.False(receiver.TryReceive(bytes, now, out _, out _));
         }
         Assert.True(receiver.TryReceive(valid, now, out _, out _));
+    }
+
+    [Fact]
+    public void ReceiverOpensOnlyItsOwnType()
+    {
+        const long now = 1_765_894_125_000;
+        var state = Encoding.UTF8.GetBytes(
+            "{\"v\":1,\"session\":\"b3f1c2d4e5a6f708\",\"seq\":1,\"ts\":1765894125000,"
+            + "\"state\":{\"away\":false,\"sleeping\":false,\"disabled\":false},"
+            + "\"reason\":\"heartbeat\",\"episode\":0,\"interval_ms\":5000}");
+        var confirm = Encoding.UTF8.GetBytes(
+            "{\"v\":1,\"session\":\"b3f1c2d4e5a6f708\",\"seq\":2,\"ts\":1765894125000,"
+            + "\"state\":{\"away\":false,\"sleeping\":false,\"disabled\":false},"
+            + "\"reason\":\"pair_confirm\",\"episode\":0,\"interval_ms\":5000,\"peer_name\":\"Mac\"}");
+        var stateFrame = PeerFrame.Seal(PeerMessageType.State, _sender, state, _key);
+        var confirmFrame = PeerFrame.Seal(PeerMessageType.PairConfirm, _sender, confirm, _key);
+
+        using var pairing = new PeerReceiver(PeerMessageType.PairConfirm, _sender, _key);
+        Assert.False(pairing.TryReceive(stateFrame, now, out _, out var rejection));
+        Assert.Equal(PeerRejection.UnknownType, rejection);
+        Assert.True(pairing.TryReceive(confirmFrame, now, out var accepted, out _));
+        Assert.Equal("Mac", accepted!.Payload.PeerName);
+
+        // The guard that accepted PAIR_CONFIRM carries over: seq 1 of the same session is now a replay.
+        using var paired = pairing.PromotedToState();
+        Assert.Equal(PeerMessageType.State, paired.Accepts);
+        Assert.False(paired.TryReceive(confirmFrame, now, out _, out rejection));
+        Assert.Equal(PeerRejection.UnknownType, rejection);
+        Assert.False(paired.TryReceive(stateFrame, now, out _, out rejection));
+        Assert.Equal(PeerRejection.Replay, rejection);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PeerReceiver(PeerMessageType.Ack, _sender, _key));
     }
 }

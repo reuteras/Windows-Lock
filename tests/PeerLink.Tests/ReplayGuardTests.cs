@@ -69,11 +69,10 @@ public sealed class ReplayGuardTests
     }
 
     [Fact]
-    public void TimeoutFloor()
+    public void NotRespondingFloor()
     {
-        Assert.Equal(10_000, PeerTiming.MinimumTimeoutMs(2_000));
-        Assert.Equal(15_000, PeerTiming.MinimumTimeoutMs(5_000));
-        Assert.Equal(90_000, PeerTiming.EffectiveTimeoutMs(5_000, 30_000));
-        Assert.Equal(600_000, PeerTiming.EffectiveTimeoutMs(9_000_000, 5_000));
+        Assert.Equal(10_000, PeerTiming.NotRespondingMs(2_000));
+        Assert.Equal(15_000, PeerTiming.NotRespondingMs(5_000));
+        Assert.Equal(90_000, PeerTiming.NotRespondingMs(30_000));
     }
 }

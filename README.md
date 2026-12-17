@@ -2,24 +2,37 @@
 
 <img src="assets/AppIcon/AppIcon-256.png" alt="MacBook Lock Agent icon" width="128">
 
-Companion app to [MacBook Lock](https://github.com/reuteras/MacBook-lock). When MacBook Lock decides you have
-walked away from your Mac, it tells this agent on your Windows PC, and the PC locks too.
+Companion app to [MacBook Lock](https://github.com/reuteras/MacBook-lock). When MacBook Lock locks your Mac because you
+walked away (or you pick **Lock Now**), it tells this agent on your Windows PC, and the PC locks too.
 
-The Mac is the only sensor: the PC needs no Bluetooth and no Apple keys. The agent is a small tray app that
-receives authenticated messages over the local network and calls `LockWorkStation()`. It can only lock: nothing
-it receives can unlock the PC or stop Windows from locking on its own.
+The Mac is the only sensor: the PC needs no Bluetooth and never talks to your phone or watch. The agent is a small
+tray app that receives authenticated messages over the local network and calls `LockWorkStation()`. It can only
+lock: nothing it receives can unlock the PC or stop Windows from locking on its own.
 
 The protocol is specified in [`docs/peer-lock.md`](https://github.com/reuteras/MacBook-lock/blob/main/docs/peer-lock.md)
-in the MacBook-lock repository. Section numbers (§) in the code refer to that document.
+in the MacBook-lock repository (draft v2). Section numbers (§) in the code refer to that document.
 
 > **Status: work in progress.** The protocol core is tested in CI; the Windows app has not been tested on a real
-> PC yet. The Mac side (sending) is not in a MacBook Lock release yet either.
+> PC yet. The Mac side is not in a MacBook Lock release yet either.
+
+## When the PC locks
+
+Only when MacBook Lock locks the Mac:
+
+- MacBook Lock decides you have walked away (a new "away" period), or
+- you pick **Lock Now** in MacBook Lock's menu.
+
+The PC does **not** lock when you lock the Mac some other way (⌃⌘Q, hot corner, screensaver), when the Mac
+sleeps, or when the Mac stops sending. There is no setting to change this, and locking is on as soon as you have
+paired. Each away period locks the PC once: if you unlock the PC while you are still "away" from the Mac, it stays
+unlocked until you come back to the Mac and leave again. Starting the agent (for example at logon) never locks
+the PC for an away period that is already going on.
 
 ## Requirements
 
-- Windows 10 version 1903 or later, or Windows 11 (x64 or arm64). mDNS advertising needs 1903 or later.
+- Windows 10 or 11 (x64 or arm64).
 - MacBook Lock with Peer Lock turned on (it is off by default), on the same local network.
-- UDP port 47820 open for inbound traffic on the PC (see [Firewall](#firewall)).
+- One Mac per PC, and one PC per Mac.
 
 ## Install and pair
 
@@ -27,63 +40,74 @@ in the MacBook-lock repository. Section numbers (§) in the code refer to that d
    [Releases](https://github.com/reuteras/Windows-Lock/releases), rename it to `MacBookLockAgent.exe` if you like,
    and put it somewhere permanent, for example `%LOCALAPPDATA%\Programs\MacBookLockAgent\`.
    The executables are not code-signed: SmartScreen may ask you to confirm (**More info → Run anyway**).
-2. Start it. A blue padlock icon appears in the notification area (click **^** if it is hidden).
-3. On the Mac: **Settings → Linked computers → Add Windows PC**. Copy the pairing string (`mbl1:…`).
-4. On the PC: right-click the padlock → **Pair with Mac…** → paste → **Pair**.
-5. On the Mac: pick the PC from the list (it shows the Windows computer name), or enter `address:47820`.
-   The PC shows "Linked to …" when the Mac confirms.
-6. Right-click the padlock → **Start at logon** to start the agent automatically.
+2. Start it. A blue padlock icon appears in the notification area (click **^** if it is hidden). The agent starts
+   at logon from now on; turn that off in the tray menu if you want.
+3. Right-click the padlock → **Pair with Mac…**. The first time, the agent offers to add the firewall rule (see
+   [Firewall](#firewall)). The pairing window shows this PC's name, its addresses and the port, and stays open for
+   2 minutes.
+4. On the Mac: **MacBook Lock → Settings → Windows PC → Pair…**, and type the PC's name or one of its addresses.
+5. Both screens show a 6-digit code. Check that they are **exactly the same**, then click **Codes match** on both.
+   If they differ, click **Codes differ**: someone may be interfering, and nothing is paired.
+6. The PC shows "Paired with …" when the Mac confirms.
 
-The agent opens no network port until at least one Mac is paired.
+Pairing again replaces the old pairing, but only when the new one completes.
 
 ## Firewall
 
-Allow inbound UDP on port 47820 for the agent, on private networks only. In an administrator PowerShell, with the
-path to where you put the exe:
+The agent listens on UDP port 47820, and only while it is paired or its pairing window is open. Windows Firewall
+must allow that port for the agent, on private networks only. The agent adds this rule for you once (tray menu →
+**Add firewall rule…**, which asks for administrator rights). To add it yourself, in an administrator PowerShell with
+the path to where you put the exe:
 
 ```powershell
 New-NetFirewallRule -DisplayName "MacBook Lock Agent" -Direction Inbound -Protocol UDP -LocalPort 47820 `
   -Profile Private -Action Allow -Program "$env:LOCALAPPDATA\Programs\MacBookLockAgent\MacBookLockAgent.exe"
 ```
 
-Add `-RemoteAddress <Mac IP>` to accept traffic only from your Mac.
+Add `-RemoteAddress <Mac IP>` to accept traffic only from your Mac. If you move the exe or change the port, add the
+rule again.
 
 ## Settings
 
-Right-click the padlock → **Status and settings…**:
+Right-click the padlock → **Status and settings…** shows the paired Mac, whether it is responding, its state
+(near, away, asleep) and counters of dropped messages. The only settings are:
 
-| Setting                                     | Default | Effect                                                                |
-| ------------------------------------------- | ------- | --------------------------------------------------------------------- |
-| Lock when the Mac reports away              | On      | The core feature. Locks once per "away" period.                       |
-| Lock when the Mac's screen locks            | Off     | Lock whenever the Mac locks, for any reason.                          |
-| Lock when the Mac goes to sleep             | Off     | Lock when the Mac says it is about to sleep.                          |
-| Lock when the Mac goes silent (fail closed) | Off     | Lock when no valid message arrives for the timeout (30 s by default). |
-| Ignore away while detection is disabled     | On      | Honour the Mac's emergency override (`MacBookLock-disable`).          |
-| UDP port                                    | 47820   | Must match the port the Mac sends to.                                 |
-
-If you unlock the PC while the Mac still reports you as away, the agent does not lock it again until you have
-come back to the Mac and left again.
+| Setting          | Default | Effect                                                                     |
+| ---------------- | ------- | -------------------------------------------------------------------------- |
+| UDP port         | 47820   | Must match the port the Mac sends to.                                      |
+| Clock skew       | 30 s    | Messages whose timestamp is further off than this are rejected (5–300 s).  |
+| Start at logon   | On      | In the tray menu.                                                          |
+| **Remove Mac**   |         | Deletes the pairing key; the agent closes its port.                        |
 
 ## Files
 
 All under `%LOCALAPPDATA%\MacBookLockAgent\`:
 
-| File          | Contents                                                                       |
-| ------------- | ------------------------------------------------------------------------------ |
-| `config.json` | Settings and this agent's ID.                                                  |
-| `peers.json`  | Paired Macs. Keys are encrypted with Windows DPAPI for your user account only. |
-| `agent.log`   | Log, capped at 1 MB with one older file (`agent.log.1`). Never contains keys.  |
+| File          | Contents                                                                                |
+| ------------- | --------------------------------------------------------------------------------------- |
+| `config.json` | Settings and this agent's ID.                                                           |
+| `peer.json`   | The paired Mac. The key is encrypted with Windows DPAPI for your user account only.     |
+| `agent.log`   | Log, capped at 1 MB with one older file (`agent.log.1`). Never contains keys or codes.  |
+
+An older `peers.json` from the first draft is deleted at startup; pair again with the Mac.
 
 ## Security
 
-- Messages are encrypted and authenticated with AES-256-GCM using a 256-bit key that is created on the Mac and
-  copied by you; it never crosses the network. Messages without the key are dropped without a reply.
+- Pairing is an ephemeral elliptic-curve key exchange (P-256 ECDH), authenticated by you comparing the 6-digit code
+  on both screens, as in Bluetooth numeric comparison. The Mac commits to its key before it sees the PC's, so an
+  attacker on the network has a one-in-a-million chance per attempt of making the codes match. No key is ever
+  typed, copied or sent in the clear.
+- The pairing window can only be opened on the PC itself. Outside it, the agent ignores pairing messages.
+- Messages are encrypted and authenticated with AES-256-GCM. Messages without the key are dropped without a reply.
 - Replayed and stale messages are rejected (sequence numbers per session and a ±30 s clock window). Both
   computers need roughly correct clocks (Windows and macOS sync them automatically).
-- The agent replies only to authenticated messages, at most once a second (except to state changes), and a reply
-  is never larger than the message it answers.
+- The agent replies only to authenticated messages (at most once a second, except to state changes) and to the one
+  pairing exchange it accepted. A reply is never larger than the message it answers, except the pairing key reply
+  (at most once a second, only while the pairing window is open).
+- No network advertisement (no mDNS service), one UDP port, and no open port at all when not paired.
 - The agent runs as your user, not as a service and not as administrator.
-- Anyone who can run code as your user can read the key; they already have your session.
+- Only .NET's built-in cryptography is used. Anyone who can run code as your user can read the key; they already
+  have your session.
 
 ## Building
 
@@ -108,11 +132,11 @@ commit and publishes a GitHub release with `SHA256SUMS.txt` and a build provenan
 
 | Path                      | Contents                                                                           |
 | ------------------------- | ---------------------------------------------------------------------------------- |
-| `src/PeerLink`            | Protocol core: frames, payloads, replay guard, lock policy, pairing codes. Any OS. |
-| `src/MacBookLockAgent`    | The tray app: UDP listener, locking, session events, mDNS, DPAPI, settings window. |
+| `src/PeerLink`            | Protocol core: frames, payloads, replay guard, lock policy, pairing. Any OS.       |
+| `src/MacBookLockAgent`    | The tray app: UDP listener, pairing window, locking, session events, DPAPI.        |
 | `tests/PeerLink.Tests`    | Unit tests and the shared test vectors.                                            |
 | `tests/vectors`           | Copy of the vectors generated in MacBook-lock; CI checks it is current.            |
-| `scripts/sync-vectors.sh` | Updates the copy from MacBook-lock `main`.                                         |
+| `scripts/sync-vectors.sh` | Updates the copy from MacBook-lock `main` (or another branch).                     |
 | `assets/AppIcon`          | App icon: SVG sources (full and small art) and the `AppIcon.ico` the exe uses.     |
 | `scripts/make_ico.py`     | Packs PNG renders of the SVGs into `AppIcon.ico`.                                  |
 | `assets/social-preview.*` | GitHub social preview image; upload the PNG in **Settings → Social preview**.      |

@@ -1,128 +1,164 @@
-using System.ComponentModel;
-using PeerLink;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
 
 namespace MacBookLockAgent;
 
-/// <summary>"Pair with Mac…": paste the mbl1: string shown on the Mac (§9.2).</summary>
-internal sealed class PairDialog : Form
+/// <summary>
+/// "Pair with Mac…" (§9.2): shows what to type on the Mac, then the comparison code with
+/// "Codes match" / "Codes differ", then the result. Closing it ends the attempt.
+/// </summary>
+internal sealed class PairingForm : Form
 {
-    private readonly TextBox _input = new()
+    private readonly PeerAgent _agent;
+    private readonly Label _instructions = new() { Dock = DockStyle.Top, Height = 150, Padding = new Padding(12) };
+    private readonly Label _code = new()
     {
-        Multiline = true,
-        Dock = DockStyle.Fill,
-        Font = new Font(FontFamily.GenericMonospace, 10),
-        AcceptsReturn = false,
+        Dock = DockStyle.Top,
+        Height = 90,
+        TextAlign = ContentAlignment.MiddleCenter,
+        Font = new Font(FontFamily.GenericMonospace, 36, FontStyle.Bold),
     };
+    private readonly Label _status = new() { Dock = DockStyle.Fill, Padding = new Padding(12) };
+    private readonly Button _match = new() { Text = "Codes match", AutoSize = true, Visible = false };
+    private readonly Button _differ = new() { Text = "Codes differ", AutoSize = true, Visible = false };
+    private readonly Button _close = new() { Text = "Cancel", AutoSize = true, DialogResult = DialogResult.Cancel };
 
-    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-    public PairingCode? Code { get; private set; }
-
-    public PairDialog()
+    public PairingForm(PeerAgent agent, int port)
     {
+        _agent = agent;
         Text = "Pair with Mac";
         Icon = AppIcon.Window;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         MinimizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(560, 220);
+        ClientSize = new Size(520, 380);
+        TopMost = true;
 
-        var help = new Label
-        {
-            Text = "On the Mac: Settings → Linked computers → Add Windows PC. "
-                + "Copy the pairing string (it starts with mbl1:) and paste it here.",
-            Dock = DockStyle.Top,
-            Height = 48,
-            Padding = new Padding(8),
-        };
-        var ok = new Button { Text = "Pair", DialogResult = DialogResult.None, AutoSize = true };
-        var cancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel, AutoSize = true };
-        ok.Click += (_, _) => Accept();
+        var addresses = LocalIPv4Addresses();
+        _instructions.Text =
+            "On the Mac: MacBook Lock → Settings → Windows PC → Pair…, and type this PC's name or address:\n\n"
+            + $"    {Environment.MachineName}\n"
+            + (addresses.Count > 0 ? $"    {string.Join("   ", addresses)}\n" : "")
+            + $"    UDP port {port}\n\n"
+            + "Both screens then show a 6-digit code. Pair only if the two codes are the same.";
+
+        _match.Click += (_, _) => _agent.ConfirmCode();
+        _differ.Click += (_, _) => _agent.RejectCode();
         var buttons = new FlowLayoutPanel
         {
             Dock = DockStyle.Bottom,
             FlowDirection = FlowDirection.RightToLeft,
-            Height = 40,
-            Padding = new Padding(4),
+            Height = 44,
+            Padding = new Padding(6),
         };
-        buttons.Controls.Add(cancel);
-        buttons.Controls.Add(ok);
-        var body = new Panel { Dock = DockStyle.Fill, Padding = new Padding(8, 0, 8, 0) };
-        body.Controls.Add(_input);
+        buttons.Controls.Add(_close);
+        buttons.Controls.Add(_differ);
+        buttons.Controls.Add(_match);
 
-        Controls.Add(body);
+        Controls.Add(_status);
+        Controls.Add(_code);
+        Controls.Add(_instructions);
         Controls.Add(buttons);
-        Controls.Add(help);
-        AcceptButton = ok;
-        CancelButton = cancel;
+        CancelButton = _close;
+
+        _agent.PairingChanged += Render;
+        FormClosed += (_, _) =>
+        {
+            _agent.PairingChanged -= Render;
+            _agent.EndPairing();
+        };
+        _agent.StartPairing();
+        Render();
     }
 
-    private void Accept()
+    private void Render()
     {
-        if (PairingCode.TryParse(_input.Text, out var code, out var error))
+        if (IsDisposed || _agent.Pairing is not { } pairing)
         {
-            Code = code;
-            _input.Clear();
-            DialogResult = DialogResult.OK;
             return;
         }
-        var message = error switch
+        var remaining = $"{pairing.RemainingMs / 1000 / 60}:{pairing.RemainingMs / 1000 % 60:00}";
+        _code.Text = pairing.Code ?? "";
+        _match.Visible = _differ.Visible = pairing.Phase == PairingPhase.CompareCodes;
+        _close.Text = pairing.Phase is PairingPhase.Paired or PairingPhase.Failed ? "Close" : "Cancel";
+        _status.ForeColor = pairing.Phase == PairingPhase.Failed ? Color.Firebrick : SystemColors.ControlText;
+        _status.Text = pairing.Phase switch
         {
-            PairingCode.DecodeError.MissingPrefix => "The string must start with mbl1:",
-            PairingCode.DecodeError.BadLength => "The string is too short or too long. Copy all of it.",
-            PairingCode.DecodeError.BadCharacter => "The string contains characters that cannot be in a pairing string.",
-            PairingCode.DecodeError.ChecksumMismatch => "The string has a typo (checksum mismatch). Copy it again.",
-            _ => "The pairing string is not valid.",
+            PairingPhase.WaitingForMac => $"Waiting for the Mac… ({remaining} left)",
+            PairingPhase.CompareCodes =>
+                $"Check that the Mac shows exactly this code. If it does, click Codes match here and on the Mac. ({remaining} left)",
+            PairingPhase.WaitingForConfirm => $"Waiting for you to confirm on the Mac… ({remaining} left)",
+            _ => pairing.Message ?? "",
         };
-        MessageBox.Show(this, message, "Pair with Mac", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        if (pairing.Phase != PairingPhase.CompareCodes && pairing.Phase != PairingPhase.WaitingForConfirm)
+        {
+            _code.Text = "";
+        }
+    }
+
+    private static List<string> LocalIPv4Addresses()
+    {
+        var addresses = new List<string>();
+        try
+        {
+            foreach (var adapter in NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (adapter.OperationalStatus != OperationalStatus.Up || adapter.NetworkInterfaceType == NetworkInterfaceType.Loopback)
+                {
+                    continue;
+                }
+                addresses.AddRange(adapter.GetIPProperties().UnicastAddresses
+                    .Where(a => a.Address.AddressFamily == AddressFamily.InterNetwork)
+                    .Select(a => a.Address.ToString()));
+            }
+        }
+        catch (NetworkInformationException)
+        {
+        }
+        return addresses;
     }
 }
 
-/// <summary>Status (peers, counters, PC lock state) and the policy settings of §10.1.</summary>
+/// <summary>Status (paired Mac, counters, PC lock state) and the settings of §10.1: port and clock-skew window.</summary>
 internal sealed class StatusForm : Form
 {
     private readonly AgentConfig _config;
-    private readonly PeerStore _store;
     private readonly PeerAgent _agent;
     private readonly Action _saved;
     private readonly TextBox _status = new() { Multiline = true, ReadOnly = true, Dock = DockStyle.Fill, ScrollBars = ScrollBars.Vertical };
-    private readonly ComboBox _peers = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 260 };
     private readonly System.Windows.Forms.Timer _refresh = new() { Interval = 1_000 };
 
-    public StatusForm(AgentConfig config, PeerStore store, PeerAgent agent, Action saved)
+    public StatusForm(AgentConfig config, PeerAgent agent, Action saved)
     {
         _config = config;
-        _store = store;
         _agent = agent;
         _saved = saved;
         Text = "MacBook Lock Agent";
         Icon = AppIcon.Window;
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(640, 560);
+        ClientSize = new Size(640, 460);
         _status.Font = new Font(FontFamily.GenericMonospace, 9);
 
-        var away = new CheckBox { Text = "Lock when the Mac reports away", Checked = config.LockOnAway, AutoSize = true };
-        var macLocked = new CheckBox { Text = "Lock when the Mac's screen locks", Checked = config.LockOnMacLocked, AutoSize = true };
-        var sleeping = new CheckBox { Text = "Lock when the Mac goes to sleep", Checked = config.LockOnSleeping, AutoSize = true };
-        var timeout = new CheckBox { Text = "Lock when the Mac goes silent (fail closed) after", Checked = config.LockOnTimeout, AutoSize = true };
-        var timeoutSeconds = new NumericUpDown { Minimum = 10, Maximum = 600, Value = config.TimeoutSeconds, Width = 70 };
-        var respect = new CheckBox { Text = "Ignore away while the Mac's detection is disabled", Checked = config.RespectDisabled, AutoSize = true };
         var port = new NumericUpDown { Minimum = 1024, Maximum = 65535, Value = config.Port, Width = 90 };
+        var skew = new NumericUpDown { Minimum = 5, Maximum = 300, Value = config.SkewWindowSeconds, Width = 70 };
         var save = new Button { Text = "Save settings", AutoSize = true };
         save.Click += (_, _) =>
         {
-            _config.LockOnAway = away.Checked;
-            _config.LockOnMacLocked = macLocked.Checked;
-            _config.LockOnSleeping = sleeping.Checked;
-            _config.LockOnTimeout = timeout.Checked;
-            _config.TimeoutSeconds = (int)timeoutSeconds.Value;
-            _config.RespectDisabled = respect.Checked;
+            var portChanged = _config.Port != (int)port.Value;
             _config.Port = (int)port.Value;
+            _config.SkewWindowSeconds = (int)skew.Value;
             _saved();
             RefreshStatus();
+            if (portChanged)
+            {
+                MessageBox.Show(
+                    this, "Use the same port on the Mac, and add the firewall rule again for the new port.",
+                    "MacBook Lock Agent", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
         };
         var remove = new Button { Text = "Remove Mac", AutoSize = true };
-        remove.Click += (_, _) => RemoveSelected();
+        remove.Click += (_, _) => RemoveMac();
 
         var settings = new FlowLayoutPanel
         {
@@ -132,13 +168,17 @@ internal sealed class StatusForm : Form
             Padding = new Padding(8),
             WrapContents = false,
         };
-        settings.Controls.Add(away);
-        settings.Controls.Add(macLocked);
-        settings.Controls.Add(sleeping);
-        settings.Controls.Add(Row(timeout, timeoutSeconds, new Label { Text = "seconds", AutoSize = true, Padding = new Padding(0, 6, 0, 0) }));
-        settings.Controls.Add(respect);
-        settings.Controls.Add(Row(new Label { Text = "UDP port", AutoSize = true, Padding = new Padding(0, 6, 0, 0) }, port, save));
-        settings.Controls.Add(Row(_peers, remove));
+        settings.Controls.Add(new Label
+        {
+            Text = "This PC locks when MacBook Lock locks the Mac (walking away, or Lock Now). That cannot be turned off.",
+            AutoSize = true,
+            MaximumSize = new Size(600, 0),
+        });
+        settings.Controls.Add(Row(
+            new Label { Text = "UDP port", AutoSize = true, Padding = new Padding(0, 6, 0, 0) }, port,
+            new Label { Text = "Clock skew (s)", AutoSize = true, Padding = new Padding(12, 6, 0, 0) }, skew,
+            save));
+        settings.Controls.Add(remove);
 
         Controls.Add(_status);
         Controls.Add(settings);
@@ -146,7 +186,6 @@ internal sealed class StatusForm : Form
         _refresh.Tick += (_, _) => RefreshStatus();
         _refresh.Start();
         RefreshStatus();
-        ReloadPeers();
     }
 
     private static FlowLayoutPanel Row(params Control[] controls)
@@ -165,35 +204,20 @@ internal sealed class StatusForm : Form
         }
     }
 
-    private void ReloadPeers()
+    private void RemoveMac()
     {
-        _peers.Items.Clear();
-        foreach (var peer in _store.Peers)
-        {
-            _peers.Items.Add(new PeerItem(peer));
-        }
-        if (_peers.Items.Count > 0)
-        {
-            _peers.SelectedIndex = 0;
-        }
-    }
-
-    private void RemoveSelected()
-    {
-        if (_peers.SelectedItem is not PeerItem item)
+        if (!_agent.IsPaired)
         {
             return;
         }
         var answer = MessageBox.Show(
-            this, $"Remove {item}? This PC will ignore it until you pair again.", "Remove Mac",
-            MessageBoxButtons.YesNo, MessageBoxIcon.Question);
-        if (answer != DialogResult.Yes)
+            this, "Remove the paired Mac? Its key is deleted and this PC stops listening until you pair again.",
+            "Remove Mac", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+        if (answer == DialogResult.Yes)
         {
-            return;
+            _agent.Unpair();
+            RefreshStatus();
         }
-        _store.Remove(item.Peer.SenderId);
-        _saved();
-        ReloadPeers();
     }
 
     protected override void Dispose(bool disposing)
@@ -203,10 +227,5 @@ internal sealed class StatusForm : Form
             _refresh.Dispose();
         }
         base.Dispose(disposing);
-    }
-
-    private sealed record PeerItem(StoredPeer Peer)
-    {
-        public override string ToString() => $"{Peer.Name ?? "Mac"} ({Peer.SenderId.ToString("D")[..8]})";
     }
 }

@@ -10,5 +10,7 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="PeerLink.Tests" />
+    <!-- The agent checks that a pairing message is well formed before binding an attempt to its source. -->
+    <InternalsVisibleTo Include="MacBookLockAgent" />
   </ItemGroup>
 </Project>

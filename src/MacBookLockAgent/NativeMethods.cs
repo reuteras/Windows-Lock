@@ -64,40 +64,4 @@ internal static class NativeMethods
 
     [DllImport("kernel32.dll")]
     internal static extern IntPtr LocalFree(IntPtr memory);
-
-    // dnsapi (mDNS service registration, Windows 10 1903+) -----------------------------------
-
-    internal const uint DnsQueryRequestVersion1 = 1;
-    internal const uint DnsRequestPending = 9506;
-
-    [StructLayout(LayoutKind.Sequential)]
-    internal struct DnsServiceRegisterRequest
-    {
-        public uint Version;
-        public uint InterfaceIndex;
-        public IntPtr ServiceInstance;
-        public IntPtr RegisterCompletionCallback;
-        public IntPtr QueryContext;
-        public IntPtr Credentials;
-        public int UnicastEnabled;
-    }
-
-    [UnmanagedFunctionPointer(CallingConvention.Winapi)]
-    internal delegate void DnsServiceRegisterComplete(uint status, IntPtr queryContext, IntPtr instance);
-
-    [DllImport("dnsapi.dll", CharSet = CharSet.Unicode)]
-    internal static extern IntPtr DnsServiceConstructInstance(
-        string serviceName, string hostName, IntPtr ip4, IntPtr ip6,
-        ushort port, ushort priority, ushort weight, uint propertyCount,
-        [MarshalAs(UnmanagedType.LPArray, ArraySubType = UnmanagedType.LPWStr)] string[] keys,
-        [MarshalAs(UnmanagedType.LPArray, ArraySubType = UnmanagedType.LPWStr)] string[] values);
-
-    [DllImport("dnsapi.dll")]
-    internal static extern uint DnsServiceRegister(IntPtr request, IntPtr cancel);
-
-    [DllImport("dnsapi.dll")]
-    internal static extern uint DnsServiceDeRegister(IntPtr request, IntPtr cancel);
-
-    [DllImport("dnsapi.dll")]
-    internal static extern void DnsServiceFreeInstance(IntPtr instance);
 }

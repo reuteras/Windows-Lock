@@ -6,18 +6,17 @@ public static class PeerTiming
     public const int DefaultHeartbeatIntervalMs = 5_000;
     public const int MinHeartbeatIntervalMs = 2_000;
     public const int MaxHeartbeatIntervalMs = 30_000;
-    public const long DefaultTimeoutMs = 30_000;
-    public const long MaxTimeoutMs = 600_000;
     public const long DefaultSkewWindowMs = 30_000;
     public const long MinSkewWindowMs = 5_000;
     public const long MaxSkewWindowMs = 300_000;
+    /// <summary>The agent's pairing window: one budget for the whole exchange, code comparison included.</summary>
+    public const long PairingWindowMs = 120_000;
 
-    /// <summary>The smallest heartbeat timeout allowed for a sender interval: max(3 × interval, 10 s).</summary>
-    public static long MinimumTimeoutMs(int intervalMs) => Math.Max(3L * intervalMs, 10_000);
-
-    /// <summary><paramref name="configured"/> raised to the floor for the interval and capped at the maximum.</summary>
-    public static long EffectiveTimeoutMs(long configured, int intervalMs) =>
-        Math.Min(Math.Max(configured, MinimumTimeoutMs(intervalMs)), MaxTimeoutMs);
+    /// <summary>
+    /// Silence after which the agent shows the Mac as not responding: max(3 × interval, 10 s).
+    /// Display only: silence never locks (§8.5).
+    /// </summary>
+    public static long NotRespondingMs(int intervalMs) => Math.Max(3L * intervalMs, 10_000);
 }
 
 /// <summary>

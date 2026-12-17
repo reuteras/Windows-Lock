@@ -7,12 +7,11 @@ namespace PeerLink.Tests;
 public sealed class LockPolicyTests
 {
     /// <summary>A minimal stand-in for the Mac's PeerStateMachine.</summary>
-    private sealed class FakeMac(string session = "aaaaaaaaaaaaaaaa", int intervalMs = 5_000)
+    private sealed class FakeMac(string session = "aaaaaaaaaaaaaaaa")
     {
         private ulong _seq;
         public PeerFlags Flags { get; private set; } = PeerFlags.None;
         public uint Episode { get; private set; }
-        public long Now { get; set; } = 1_000_000;
 
         public void Away(bool away)
         {
@@ -23,54 +22,49 @@ public sealed class LockPolicyTests
             Flags = Flags with { Away = away };
         }
 
-        public void ScreenLocked(bool locked) => Flags = Flags with { MacLocked = locked };
         public void Sleeping(bool sleeping) => Flags = Flags with { Sleeping = sleeping };
         public void Disabled(bool disabled) => Flags = Flags with { Disabled = disabled };
 
-        public LockReason? Send(LockPolicy policy, PeerReason reason = PeerReason.StateChange)
-        {
-            Now += 1_000;
-            var payload = new StatePayload
+        public LockReason? Send(LockPolicy policy, PeerReason reason = PeerReason.StateChange) =>
+            policy.Receive(new StatePayload
             {
                 Version = 1,
                 Session = session,
                 Seq = ++_seq,
-                Timestamp = Now,
+                Timestamp = 1_765_894_125_000,
                 State = Flags,
                 ReasonName = reason.WireName(),
                 Episode = Episode,
-                IntervalMs = intervalMs,
-            };
-            return policy.Receive(payload, Now);
-        }
+                IntervalMs = 5_000,
+            });
     }
 
     private readonly FakeMac _mac = new();
 
+    /// <summary>Scenario 1: a new away episode locks.</summary>
     [Fact]
-    public void DefaultsLockOnAwayOnly()
+    public void AwayLocks()
     {
-        Assert.Equal(new LockPolicyOptions(), new LockPolicyOptions
-        {
-            LockOnAway = true,
-            LockOnMacLocked = false,
-            LockOnSleeping = false,
-            TimeoutMs = null,
-            RespectDisabled = true,
-        });
         var policy = new LockPolicy();
-        Assert.Null(_mac.Send(policy));
-        _mac.ScreenLocked(true);
-        Assert.Null(_mac.Send(policy));
-        _mac.Sleeping(true);
-        Assert.Null(_mac.Send(policy, PeerReason.Sleeping));
-        _mac.Sleeping(false);
-        Assert.Null(_mac.Send(policy));
+        Assert.Null(_mac.Send(policy, PeerReason.Heartbeat));
         _mac.Away(true);
         Assert.Equal(LockReason.Away, _mac.Send(policy));
     }
 
-    /// <summary>Scenarios 6 and 7: one lock per episode; a new episode locks again.</summary>
+    /// <summary>Scenarios 3, 4 and 10: sleep, goodbye and silence never lock.</summary>
+    [Fact]
+    public void SleepingAndGoodbyeNeverLock()
+    {
+        var policy = new LockPolicy();
+        Assert.Null(_mac.Send(policy, PeerReason.Heartbeat));
+        _mac.Sleeping(true);
+        Assert.Null(_mac.Send(policy, PeerReason.Sleeping));
+        Assert.Null(_mac.Send(policy, PeerReason.Goodbye));
+        _mac.Sleeping(false);
+        Assert.Null(_mac.Send(policy));
+    }
+
+    /// <summary>Scenarios 5 and 6: one lock per episode; a new episode locks again.</summary>
     [Fact]
     public void EpisodeLocksOnce()
     {
@@ -86,13 +80,27 @@ public sealed class LockPolicyTests
         Assert.Equal(LockReason.Away, _mac.Send(policy));
     }
 
-    /// <summary>Scenario 13: the first message after an agent restart is a baseline.</summary>
+    /// <summary>A restarted Mac app starts again at episode 1 in a new session: a new episode.</summary>
+    [Fact]
+    public void NewSessionWithSameEpisodeLocks()
+    {
+        var policy = new LockPolicy();
+        var first = new FakeMac("aaaaaaaaaaaaaaaa");
+        Assert.Null(first.Send(policy));
+        first.Away(true);
+        Assert.Equal(LockReason.Away, first.Send(policy));
+        var second = new FakeMac("bbbbbbbbbbbbbbbb");
+        second.Away(true);
+        Assert.Equal(1u, second.Episode);
+        Assert.Equal(LockReason.Away, second.Send(policy));
+    }
+
+    /// <summary>Scenario 9: the first message after an agent restart (or a pairing) is a baseline.</summary>
     [Fact]
     public void RestartMidEpisodeDoesNotLock()
     {
         _mac.Away(true);
-        _mac.ScreenLocked(true);
-        var policy = new LockPolicy(new LockPolicyOptions { LockOnMacLocked = true });
+        var policy = new LockPolicy();
         Assert.Null(_mac.Send(policy, PeerReason.Heartbeat));
         Assert.Null(_mac.Send(policy, PeerReason.Heartbeat));
         _mac.Away(false);
@@ -101,54 +109,24 @@ public sealed class LockPolicyTests
         Assert.Equal(LockReason.Away, _mac.Send(policy));
     }
 
-    /// <summary>Scenario 8: emergency override.</summary>
+    /// <summary>Scenario 7: away together with disabled never locks; the episode counts once disabled clears.</summary>
     [Fact]
-    public void DisabledSuppressesAwayButNotMacLocked()
+    public void DisabledSuppressesAway()
     {
-        var policy = new LockPolicy(new LockPolicyOptions { LockOnMacLocked = true });
+        var policy = new LockPolicy();
         _mac.Disabled(true);
         Assert.Null(_mac.Send(policy));
         _mac.Away(true);
         Assert.Null(_mac.Send(policy));
-        _mac.ScreenLocked(true);
-        Assert.Equal(LockReason.MacLocked, _mac.Send(policy));
         _mac.Disabled(false);
         Assert.Equal(LockReason.Away, _mac.Send(policy));
     }
 
-    [Fact]
-    public void DisabledIgnoredWhenNotRespected()
-    {
-        var policy = new LockPolicy(new LockPolicyOptions { RespectDisabled = false });
-        _mac.Disabled(true);
-        Assert.Null(_mac.Send(policy));
-        _mac.Away(true);
-        Assert.Equal(LockReason.Away, _mac.Send(policy));
-    }
-
-    /// <summary>Scenarios 3 and 5: rising edges only.</summary>
-    [Fact]
-    public void MacLockedAndSleepingAreEdges()
-    {
-        var policy = new LockPolicy(new LockPolicyOptions { LockOnMacLocked = true, LockOnSleeping = true });
-        Assert.Null(_mac.Send(policy));
-        _mac.ScreenLocked(true);
-        Assert.Equal(LockReason.MacLocked, _mac.Send(policy));
-        Assert.Null(_mac.Send(policy, PeerReason.Heartbeat));
-        _mac.ScreenLocked(false);
-        Assert.Null(_mac.Send(policy));
-        _mac.ScreenLocked(true);
-        Assert.Equal(LockReason.MacLocked, _mac.Send(policy));
-        _mac.Sleeping(true);
-        Assert.Equal(LockReason.Sleeping, _mac.Send(policy, PeerReason.Sleeping));
-        Assert.Null(_mac.Send(policy, PeerReason.Sleeping));
-    }
-
+    /// <summary>Scenario 8: Lock Now always locks and consumes the current episode.</summary>
     [Fact]
     public void LockNowAlwaysLocksAndConsumesEpisode()
     {
         var policy = new LockPolicy();
-        Assert.Null(_mac.Send(policy));
         Assert.Equal(LockReason.LockNow, _mac.Send(policy, PeerReason.LockNow));
         Assert.Equal(LockReason.LockNow, _mac.Send(policy, PeerReason.LockNow));
         _mac.Away(true);
@@ -157,55 +135,26 @@ public sealed class LockPolicyTests
     }
 
     [Fact]
-    public void TestMessagesNeverLockAndKeepEdges()
-    {
-        var policy = new LockPolicy(new LockPolicyOptions { LockOnMacLocked = true });
-        Assert.Null(_mac.Send(policy));
-        _mac.ScreenLocked(true);
-        Assert.Null(_mac.Send(policy, PeerReason.Test));
-        Assert.Equal(LockReason.MacLocked, _mac.Send(policy, PeerReason.Heartbeat));
-    }
-
-    /// <summary>Scenarios 4 and 9: fail-closed timeout, once per silence.</summary>
-    [Fact]
-    public void TimeoutFiresOncePerSilence()
-    {
-        var policy = new LockPolicy(new LockPolicyOptions { TimeoutMs = 30_000 });
-        Assert.Null(policy.Tick(_mac.Now + 999_999));
-        Assert.Null(_mac.Send(policy));
-        var last = _mac.Now;
-        Assert.Null(policy.Tick(last + 30_000));
-        Assert.Equal(LockReason.Timeout, policy.Tick(last + 30_001));
-        Assert.Null(policy.Tick(last + 90_000));
-        _mac.Now = last + 100_000;
-        Assert.Null(_mac.Send(policy, PeerReason.Heartbeat));
-        Assert.Equal(LockReason.Timeout, policy.Tick(_mac.Now + 30_001));
-    }
-
-    [Fact]
-    public void TimeoutRespectsSenderIntervalFloor()
-    {
-        var mac = new FakeMac(intervalMs: 20_000);
-        var policy = new LockPolicy(new LockPolicyOptions { TimeoutMs = 10_000 });
-        Assert.Null(mac.Send(policy));
-        Assert.Null(policy.Tick(mac.Now + 60_000));
-        Assert.Equal(LockReason.Timeout, policy.Tick(mac.Now + 60_001));
-    }
-
-    [Fact]
-    public void GoodbyeDisarmsTimeout()
-    {
-        var policy = new LockPolicy(new LockPolicyOptions { TimeoutMs = 30_000 });
-        Assert.Null(_mac.Send(policy));
-        Assert.Null(_mac.Send(policy, PeerReason.Goodbye));
-        Assert.Null(policy.Tick(_mac.Now + 999_999));
-    }
-
-    [Fact]
-    public void TimeoutOffByDefault()
+    public void TestAndPairConfirmNeverLockAndAreNotTheBaseline()
     {
         var policy = new LockPolicy();
+        _mac.Away(true);
+        Assert.Null(_mac.Send(policy, PeerReason.Test));
+        Assert.Null(_mac.Send(policy, PeerReason.PairConfirm));
+        // The first STATE after them is the baseline, so this episode still does not lock.
+        Assert.Null(_mac.Send(policy, PeerReason.Heartbeat));
+        _mac.Away(false);
         Assert.Null(_mac.Send(policy));
-        Assert.Null(policy.Tick(_mac.Now + 999_999));
+        _mac.Away(true);
+        Assert.Null(_mac.Send(policy, PeerReason.Test));
+        Assert.Equal(LockReason.Away, _mac.Send(policy, PeerReason.Heartbeat));
+    }
+
+    [Fact]
+    public void WireNames()
+    {
+        Assert.Equal("away", LockReason.Away.WireName());
+        Assert.Equal("lock_now", LockReason.LockNow.WireName());
+        Assert.Equal(2, Enum.GetValues<LockReason>().Length);
     }
 }

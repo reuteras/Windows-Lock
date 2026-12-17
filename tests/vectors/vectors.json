@@ -304,6 +304,16 @@
       "nonce_hex": "121212121212121212121212",
       "payload": "{\"v\":1,\"ack_session\":\"0a1b2c3d4e5f6071\",\"ack_seq\":2,\"ts\":1765894125014,\"pc\":{\"locked\":true,\"last_lock_reason\":\"lock_now\",\"agent_version\":\"1.0.0\"}}",
       "sender_id": "1D7E0C33-2A90-4B5F-8E61-C4A2F0B9D817"
+    },
+    {
+      "direction": "to_mac",
+      "expect": "accept",
+      "frame_hex": "4d424c3101021d7e0c332a904b5f8e61c4a2f0b9d817131313131313131313131313686b7ee173ea77e5591b5aa42f28720f266974c7d8638c6984fe8cdc65718511c06de7f2b0da916359d8ae234dad5da0e7a10b94fbcf27e36c98812376aa53b55f38d14166d22ae1239ae2bd1898b6469183abbec8e6b6b9f47b033551c83356bef8da47a95f48d8d4f7f504919127e759f878eddc518051e380465ab0e199527bcaa083205cdc1f42ed1d6e41debc04bf1a779b136d4ebf585d9cdd88fae637c5acd4561272dddd841adc65d53f5a8a24f24a29b0970ad8b91e28e0",
+      "msg_type": 2,
+      "name": "ACK from a paused agent",
+      "nonce_hex": "131313131313131313131313",
+      "payload": "{\"v\":1,\"ack_session\":\"0a1b2c3d4e5f6071\",\"ack_seq\":2,\"ts\":1765894125020,\"pc\":{\"locked\":false,\"last_lock_reason\":\"away\",\"paused_until\":1765897725020,\"agent_version\":\"1.0.0\"}}",
+      "sender_id": "1D7E0C33-2A90-4B5F-8E61-C4A2F0B9D817"
     }
   ],
   "handshake": {

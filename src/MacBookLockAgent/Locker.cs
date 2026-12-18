@@ -36,8 +36,8 @@ internal sealed class Locker : IDisposable
 
     public string? LastLockReason { get; private set; }
 
-    /// <summary>What ACKs report as <c>pc.locked</c>.</summary>
-    public bool ReportedLocked => IsLocked || IsPending;
+    /// <summary>The result of the last lock request and the message that caused it, for ACKs (§10.4).</summary>
+    public LockResult Result { get; } = new();
 
     public void SetLocked(bool locked)
     {
@@ -47,8 +47,7 @@ internal sealed class Locker : IDisposable
         {
             // Only a lock that follows the agent's own request is reported; Win+L and idle locks are not.
             // A lock that arrives late (after the 3 s check failed) still counts, for up to a minute.
-            _reportOnUnlock = _verifyTimer.Enabled
-                || (LastLockFailed && _lastRequest is { } late && DateTimeOffset.Now - late.At < TimeSpan.FromMinutes(1));
+            _reportOnUnlock = Result.SessionLocked(NowMs());
             _verifyTimer.Stop();
             LastLockFailed = false;
         }
@@ -60,9 +59,13 @@ internal sealed class Locker : IDisposable
         }
     }
 
-    /// <summary>Locks unless already locked or a lock is pending.</summary>
-    public void Lock(LockReason reason, string peerName)
+    /// <summary>
+    /// Locks unless already locked or a lock is pending. Either way the result is now reported for
+    /// <paramref name="request"/>: locked at once if the PC is locked already (§10.2).
+    /// </summary>
+    public void Lock(LockReason reason, string peerName, LockRequest request)
     {
+        Result.Requested(request, IsLocked, NowMs());
         if (IsLocked || IsPending)
         {
             return;
@@ -85,6 +88,7 @@ internal sealed class Locker : IDisposable
             return;
         }
         LastLockFailed = true;
+        Result.TimedOut();
         _log.Error("the session did not lock within 3 s; turning the display off instead");
         // A broadcast with a timeout: a hung window must not block the agent.
         NativeMethods.SendMessageTimeoutW(
@@ -102,6 +106,8 @@ internal sealed class Locker : IDisposable
         LockReason.LockNow => $"Lock Now was used on {request.PeerName}",
         _ => $"{request.PeerName} asked it to",
     };
+
+    private static long NowMs() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
     /// <summary>Local time; the date too when it was not today.</summary>
     private static string FormatTime(DateTimeOffset at) =>

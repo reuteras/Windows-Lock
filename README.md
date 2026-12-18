@@ -33,6 +33,10 @@ When you unlock a PC that the agent locked, a Windows notification says when it 
 "This PC was locked at 14:32 because you walked away from Peter's MacBook". If Windows does not lock, the agent turns
 the display off and shows a warning instead.
 
+The agent tells the Mac how each lock request ended: pending, locked or failed, and which request from the Mac it
+belongs to. A MacBook Lock version that knows about this warns on the Mac when the PC did not lock, or did not confirm
+the lock in time.
+
 ### Pause
 
 Right-click the padlock → **Pause locking** → **15 minutes**, **1 hour** or **4 hours**, as in MacBook Lock. While

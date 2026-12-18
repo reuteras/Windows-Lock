@@ -112,10 +112,27 @@ public sealed record StatePayload
     }
 }
 
+/// <summary>The STATE message that triggered a lock, reported as <c>pc.lock_req</c> (§8.3).</summary>
+public sealed record LockRequest
+{
+    [JsonPropertyName("session")] public required string Session { get; init; }
+    [JsonPropertyName("seq")] public required ulong Seq { get; init; }
+
+    [JsonIgnore] public bool IsValid => PeerSession.IsValid(Session) && Seq >= 1;
+}
+
 /// <summary>The agent's view of its own PC, reported in every ACK.</summary>
 public sealed record PcStatus
 {
+    /// <summary>§13.3: the longest <c>agent_version</c>, so the largest ACK stays within the budget.</summary>
+    public const int MaxAgentVersionLength = 16;
+
+    /// <summary>The session is locked now. A lock that is still pending is not locked (§8.3).</summary>
     [JsonPropertyName("locked")] public required bool Locked { get; init; }
+    /// <summary>Result of the agent's most recent lock (§10.4); left out before the first.</summary>
+    [JsonPropertyName("lock")] public string? Lock { get; init; }
+    /// <summary>The request <see cref="Lock"/> is for; present exactly when it is.</summary>
+    [JsonPropertyName("lock_req")] public LockRequest? LockReq { get; init; }
     [JsonPropertyName("last_lock_reason")] public string? LastLockReason { get; init; }
     /// <summary>
     /// While the user has paused locking on the PC: the end of the pause, ms since the Unix epoch.
@@ -134,8 +151,16 @@ public sealed record AckPayload
     [JsonPropertyName("ts")] public required long Timestamp { get; init; }
     [JsonPropertyName("pc")] public required PcStatus Pc { get; init; }
 
+    /// <remarks>
+    /// An unknown <c>lock</c> value is valid: the Mac ignores it (§8.3). Not serialized: agents up to
+    /// 0.3.1 sent it as <c>"IsValid":true</c> in every ACK.
+    /// </remarks>
+    [JsonIgnore]
     public bool IsValid => Version == StatePayload.SchemaVersion && PeerSession.IsValid(AckSession) && AckSeq >= 1 && Timestamp >= 0
-        && Pc.PausedUntil is null or > 0;
+        && Pc.PausedUntil is null or > 0
+        && (Pc.Lock is null) == (Pc.LockReq is null)
+        && Pc.LockReq is null or { IsValid: true }
+        && Pc.AgentVersion.Length <= PcStatus.MaxAgentVersionLength;
 }
 
 /// <summary>Session id helpers.</summary>

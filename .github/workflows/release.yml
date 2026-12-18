@@ -9,6 +9,9 @@ name: Release
 #
 # The executables are not Authenticode-signed. Each release carries SHA-256 checksums and a
 # build provenance attestation: gh attestation verify <file> --repo reuteras/Windows-Lock
+# The agent's updater requires that attestation (src/PeerLink/Provenance.cs): it accepts only
+# files attested by this workflow (.github/workflows/release.yml) on main or a v* tag, on a
+# GitHub-hosted runner. Renaming this file or dropping the attest step breaks updates.
 
 on:
   push:

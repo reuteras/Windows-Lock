@@ -118,7 +118,7 @@ public sealed record LockRequest
     [JsonPropertyName("session")] public required string Session { get; init; }
     [JsonPropertyName("seq")] public required ulong Seq { get; init; }
 
-    public bool IsValid => PeerSession.IsValid(Session) && Seq >= 1;
+    [JsonIgnore] public bool IsValid => PeerSession.IsValid(Session) && Seq >= 1;
 }
 
 /// <summary>The agent's view of its own PC, reported in every ACK.</summary>
@@ -151,7 +151,11 @@ public sealed record AckPayload
     [JsonPropertyName("ts")] public required long Timestamp { get; init; }
     [JsonPropertyName("pc")] public required PcStatus Pc { get; init; }
 
-    /// <remarks>An unknown <c>lock</c> value is valid: the Mac ignores it (§8.3).</remarks>
+    /// <remarks>
+    /// An unknown <c>lock</c> value is valid: the Mac ignores it (§8.3). Not serialized: agents up to
+    /// 0.3.1 sent it as <c>"IsValid":true</c> in every ACK.
+    /// </remarks>
+    [JsonIgnore]
     public bool IsValid => Version == StatePayload.SchemaVersion && PeerSession.IsValid(AckSession) && AckSeq >= 1 && Timestamp >= 0
         && Pc.PausedUntil is null or > 0
         && (Pc.Lock is null) == (Pc.LockReq is null)

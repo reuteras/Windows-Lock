@@ -135,6 +135,7 @@ public sealed class VectorTests
         var json = Encoding.UTF8.GetString(PeerJson.Encode(ack));
         Assert.DoesNotContain("\"lock\"", json, StringComparison.Ordinal);
         Assert.DoesNotContain("lock_req", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("IsValid", json, StringComparison.Ordinal);
         Assert.True(ack.IsValid);
     }
 
@@ -156,6 +157,7 @@ public sealed class VectorTests
             },
         };
         var json = Encoding.UTF8.GetString(PeerJson.Encode(ack));
+        Assert.DoesNotContain("IsValid", json, StringComparison.Ordinal);
         Assert.Contains("\"lock\":\"locked\",\"lock_req\":{\"session\":\"0a1b2c3d4e5f6071\",\"seq\":2}", json, StringComparison.Ordinal);
         var decoded = PeerJson.Decode<AckPayload>(Encoding.UTF8.GetBytes(json));
         Assert.NotNull(decoded);

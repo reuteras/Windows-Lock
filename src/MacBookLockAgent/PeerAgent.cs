@@ -34,6 +34,8 @@ internal sealed class PeerAgent : IDisposable
     private const int PairKeyIntervalMs = 1_000;
     private const int RetryBindMs = 5_000;
     private const int RejectionLogIntervalMs = 60_000;
+    /// <summary>The replay guard is saved at most this often; the 1 s tick writes what is left over.</summary>
+    private const int ReplaySaveIntervalMs = 1_000;
     // Windows reports an ICMP "port unreachable" from an earlier send as a receive error unless
     // this is turned off (SIO_UDP_CONNRESET).
     private const int SioUdpConnReset = unchecked((int)0x9800000C);
@@ -84,6 +86,9 @@ internal sealed class PeerAgent : IDisposable
     private int _senderIntervalMs = PeerTiming.DefaultHeartbeatIntervalMs;
     private PeerFlags? _lastFlags;
     private long _acksTooLarge;
+    private bool _replayDirty;
+    private long _lastReplaySaveMs = long.MinValue / 2;
+    private long _lastReplayErrorLogMs = long.MinValue / 2;
     /// <summary>End of the user's lock pause, ms since the Unix epoch. Memory only: a restart ends it.</summary>
     private long? _pausedUntilMs;
 
@@ -142,6 +147,8 @@ internal sealed class PeerAgent : IDisposable
     /// <summary>Loads the paired Mac from the store, then opens or closes the port.</summary>
     public void Reload()
     {
+        // The replay guard outlives the receiver (§8.7): saved here, restored below if the pairing is the same.
+        SaveReplay(NowMs());
         _receiver?.Dispose();
         _receiver = null;
         _policy = new LockPolicy();
@@ -152,7 +159,7 @@ internal sealed class PeerAgent : IDisposable
             try
             {
                 var key = PeerStore.UnprotectKey(stored);
-                _receiver = new PeerReceiver(PeerMessageType.State, stored.SenderId, key, _config.SkewWindowMs);
+                _receiver = new PeerReceiver(PeerMessageType.State, stored.SenderId, key, _config.SkewWindowMs, RestoreReplay());
                 System.Security.Cryptography.CryptographicOperations.ZeroMemory(key);
             }
             catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or FormatException)
@@ -491,6 +498,8 @@ internal sealed class PeerAgent : IDisposable
             PairingChanged?.Invoke();
         }
         SendAck(socket, confirm.Key, accepted.Payload, now, datagram.Length, remote);
+        // Once paired, the confirm receiver shares its guard with _receiver (PromotedToState).
+        NoteAccepted(now);
     }
 
     private void HandleState(Socket socket, PeerReceiver receiver, ReadOnlySpan<byte> datagram, EndPoint remote, long now)
@@ -523,6 +532,7 @@ internal sealed class PeerAgent : IDisposable
             _lastAckMs = now;
             SendAck(socket, receiver.Key, payload, now, datagram.Length, remote);
         }
+        NoteAccepted(now);
 
         var flags = payload.State;
         if (payload.Reason == PeerReason.Test)
@@ -575,10 +585,60 @@ internal sealed class PeerAgent : IDisposable
         }
     }
 
+    // Replay guard on disk (§8.7) -------------------------------------------------------------
+
+    /// <summary>
+    /// The saved guard of the current pairing, if a message it accepted could still be fresh.
+    /// Checked against the largest skew window, so lowering the setting cannot drop it early.
+    /// </summary>
+    private ReplayState? RestoreReplay()
+    {
+        var state = _store.LoadReplay();
+        if (state is null || !state.CanStillMatter(NowMs(), PeerTiming.MaxSkewWindowMs))
+        {
+            return null;
+        }
+        _log.Info($"replay guard restored (last message accepted {(NowMs() - state.AcceptedAtMs) / 1000} s ago)");
+        return state;
+    }
+
+    private void NoteAccepted(long now)
+    {
+        _replayDirty = true;
+        if (now - _lastReplaySaveMs >= ReplaySaveIntervalMs)
+        {
+            SaveReplay(now);
+        }
+    }
+
+    private void SaveReplay(long now)
+    {
+        if (!_replayDirty || _receiver?.ReplayState is not { } state)
+        {
+            return;
+        }
+        _replayDirty = false;
+        _lastReplaySaveMs = now;
+        try
+        {
+            _store.SaveReplay(state);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // Not fatal: the guard in memory still protects until the next restart.
+            if (now - _lastReplayErrorLogMs >= RejectionLogIntervalMs)
+            {
+                _lastReplayErrorLogMs = now;
+                _log.Warn($"could not save the replay guard: {exception.Message}");
+            }
+        }
+    }
+
     // Housekeeping -------------------------------------------------------------------------
 
     private void Tick()
     {
+        SaveReplay(NowMs());
         if (_pausedUntilMs is { } until && until <= NowMs())
         {
             _pausedUntilMs = null;
@@ -686,6 +746,7 @@ internal sealed class PeerAgent : IDisposable
 
     public void Dispose()
     {
+        SaveReplay(NowMs());
         StopSocket();
         _pairing?.Dispose();
         _receiver?.Dispose();

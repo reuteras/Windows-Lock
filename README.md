@@ -155,11 +155,12 @@ Right-click the padlock → **Status and settings…** shows the paired Mac, whe
 
 All under `%LOCALAPPDATA%\MacBookLockAgent\`:
 
-| File          | Contents                                                                               |
-| ------------- | -------------------------------------------------------------------------------------- |
-| `config.json` | Settings and this agent's ID.                                                          |
-| `peer.json`   | The paired Mac. The key is encrypted with Windows DPAPI for your user account only.    |
-| `agent.log`   | Log, capped at 1 MB with one older file (`agent.log.1`). Never contains keys or codes. |
+| File          | Contents                                                                                            |
+| ------------- | --------------------------------------------------------------------------------------------------- |
+| `config.json` | Settings and this agent's ID.                                                                       |
+| `peer.json`   | The paired Mac. The key is encrypted with Windows DPAPI for your user account only.                 |
+| `replay.json` | The last message accepted from the paired Mac (session and sequence number), for replay protection. |
+| `agent.log`   | Log, capped at 1 MB with one older file (`agent.log.1`). Never contains keys or codes.              |
 
 An older `peers.json` from the first draft is deleted at startup; pair again with the Mac.
 
@@ -172,7 +173,9 @@ An older `peers.json` from the first draft is deleted at startup; pair again wit
 - The pairing window can only be opened on the PC itself. Outside it, the agent ignores pairing messages.
 - Messages are encrypted and authenticated with AES-256-GCM. Messages without the key are dropped without a reply.
 - Replayed and stale messages are rejected (sequence numbers per session and a ±30 s clock window). Both
-  computers need roughly correct clocks (Windows and macOS sync them automatically).
+  computers need roughly correct clocks (Windows and macOS sync them automatically). The agent saves what it has
+  accepted (at most once a second) and restores it when it restarts or reloads its settings, so a captured message
+  cannot be replayed then either. After a crash, messages from the last second before it are the exception.
 - The agent replies only to authenticated messages (at most once a second, except to state changes) and to the one
   pairing exchange it accepted. A reply is never larger than the message it answers, except the pairing key reply
   (at most once a second, only while the pairing window is open).

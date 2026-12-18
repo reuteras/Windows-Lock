@@ -24,7 +24,8 @@ public sealed class PeerReceiver : IDisposable
         PeerMessageType accepts,
         Guid senderId,
         ReadOnlySpan<byte> key,
-        long skewWindowMs = PeerTiming.DefaultSkewWindowMs)
+        long skewWindowMs = PeerTiming.DefaultSkewWindowMs,
+        ReplayState? restore = null)
     {
         if (accepts is not (PeerMessageType.State or PeerMessageType.PairConfirm))
         {
@@ -38,7 +39,7 @@ public sealed class PeerReceiver : IDisposable
         SenderId = senderId;
         SkewWindowMs = skewWindowMs;
         _key = key.ToArray();
-        _guard = new ReplayGuard(skewWindowMs);
+        _guard = new ReplayGuard(skewWindowMs, restore);
     }
 
     public PeerMessageType Accepts { get; }
@@ -47,6 +48,9 @@ public sealed class PeerReceiver : IDisposable
 
     /// <summary>The key, used to seal ACKs to this Mac.</summary>
     public ReadOnlySpan<byte> Key => _key;
+
+    /// <summary>What the replay guard has accepted, for the agent to save (§8.7).</summary>
+    public ReplayState? ReplayState => _guard.State;
 
     /// <summary>Rejections per class, for the status window.</summary>
     public IReadOnlyDictionary<PeerRejection, long> Counters => _counters;

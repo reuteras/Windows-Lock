@@ -115,6 +115,28 @@ public sealed class PeerFrameTests
     }
 
     [Fact]
+    public void ReceiverRestoredAfterARestartRejectsAReplay()
+    {
+        const long now = 1_765_894_125_000;
+        var payload = Encoding.UTF8.GetBytes(
+            "{\"v\":1,\"session\":\"b3f1c2d4e5a6f708\",\"seq\":4,\"ts\":1765894125000,"
+            + "\"state\":{\"away\":false,\"sleeping\":false,\"disabled\":false},"
+            + "\"reason\":\"lock_now\",\"episode\":0,\"interval_ms\":5000}");
+        var frame = PeerFrame.Seal(PeerMessageType.State, _sender, payload, _key);
+        ReplayState? saved;
+        using (var before = new PeerReceiver(PeerMessageType.State, _sender, _key))
+        {
+            Assert.Null(before.ReplayState);
+            Assert.True(before.TryReceive(frame, now, out _, out _));
+            saved = before.ReplayState;
+        }
+        Assert.Equal(new ReplayState("b3f1c2d4e5a6f708", 4, now, now), saved);
+        using var after = new PeerReceiver(PeerMessageType.State, _sender, _key, restore: saved);
+        Assert.False(after.TryReceive(frame, now + 10_000, out _, out var rejection));
+        Assert.Equal(PeerRejection.Replay, rejection);
+    }
+
+    [Fact]
     public void ReceiverOpensOnlyItsOwnType()
     {
         const long now = 1_765_894_125_000;

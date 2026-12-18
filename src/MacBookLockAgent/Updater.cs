@@ -9,12 +9,13 @@ namespace MacBookLockAgent;
 /// <summary>
 /// The optional update check (§12, same model as MacBook Lock): asks GitHub for the latest
 /// release, and on "Install and restart" downloads the exe for this PC, checks it against the
-/// release's SHA256SUMS.txt and its file version, and runs it in update mode: the installer
-/// stops this agent, replaces the installed copy and starts it again.
+/// release's SHA256SUMS.txt, its file version and its build provenance, and runs it in update
+/// mode: the installer stops this agent, replaces the installed copy and starts it again.
 /// </summary>
 /// <remarks>
-/// The builds are not code-signed, so the checks prove that the download is complete and came
-/// from this repository's releases page over HTTPS; they cannot prove who built it.
+/// The builds are not code-signed. The build provenance check (<see cref="Provenance"/>) is what
+/// proves who built the download: this repository's release workflow on GitHub's runners, as
+/// recorded by Sigstore. The checksum and version checks only catch incomplete or wrong files.
 /// Runs on the UI thread; network calls are awaited and never block it.
 /// </remarks>
 internal sealed class Updater : IDisposable
@@ -203,7 +204,28 @@ internal sealed class Updater : IDisposable
                 File.Delete(file);
                 throw new UpdateException($"The download is version {info.FileVersion}, not {version}.");
             }
-            _log.Info($"update {version}: checksum and version verified; starting the installer");
+            // Fail closed: without verified provenance nothing is installed, whatever the reason.
+            using var attestations = new HttpRequestMessage(HttpMethod.Get, Provenance.AttestationsUrl(actual));
+            attestations.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
+            byte[] answer;
+            try
+            {
+                answer = await FetchAsync(attestations, AnswerLimit, "Fetching the build provenance");
+            }
+            catch (UpdateException)
+            {
+                File.Delete(file);
+                throw;
+            }
+            if (!Provenance.TryVerify(answer, release.AssetName, actual, out var why))
+            {
+                File.Delete(file);
+                throw new UpdateException(
+                    $"It could not be verified that this repository's release workflow built the download: {why}. "
+                    + $"If this persists, download the new version from {UpdateCheck.ReleasesPage} and check it with "
+                    + "gh attestation verify (see the README).");
+            }
+            _log.Info($"update {version}: checksum, version and build provenance verified; starting the installer");
             // The installer asks this agent to exit, replaces the installed copy and starts it.
             Process.Start(new ProcessStartInfo(file, "--update") { UseShellExecute = false, WorkingDirectory = Folder })?.Dispose();
         }

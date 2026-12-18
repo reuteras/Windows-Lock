@@ -12,8 +12,9 @@ lock: nothing it receives can unlock the PC or stop Windows from locking on its 
 The protocol is specified in [`docs/peer-lock.md`](https://github.com/reuteras/MacBook-lock/blob/main/docs/peer-lock.md)
 in the MacBook-lock repository (draft v2). Section numbers (§) in the code refer to that document.
 
-> **Status: work in progress.** The protocol core is tested in CI; the Windows app has not been tested on a real
-> PC yet. The Mac side is not in a MacBook Lock release yet either.
+Works with [MacBook Lock 0.4.0](https://github.com/reuteras/MacBook-lock/releases) or later, the first release with
+Peer Lock. Tested on a real Windows PC paired with a Mac running MacBook Lock. The protocol core is also tested in CI,
+on Windows and Linux, against test vectors shared with MacBook Lock.
 
 ## When the PC locks
 
@@ -43,7 +44,7 @@ MacBook Lock on the Mac pauses the PC too.
 ## Requirements
 
 - Windows 10 or 11 (x64 or arm64).
-- MacBook Lock with Peer Lock turned on (it is off by default), on the same local network.
+- MacBook Lock 0.4.0 or later with Peer Lock turned on (it is off by default), on the same local network.
 - One Mac per PC, and one PC per Mac.
 
 ## Install and pair
@@ -93,12 +94,36 @@ What **Install and restart** does:
 1. Downloads the `.exe` for your PC (x64 or arm64) and `SHA256SUMS.txt` from this repository's GitHub releases page
    (no other address is accepted), and checks that the `.exe` matches its checksum and has the expected version. A
    download larger than 300 MiB is stopped.
-2. Runs the new `.exe` in update mode: it stops the agent, replaces the installed copy and starts it again, as when
+2. Checks the `.exe`'s build provenance (below): that this repository's release workflow built exactly this file.
+3. Runs the new `.exe` in update mode: it stops the agent, replaces the installed copy and starts it again, as when
    you run a downloaded `.exe` yourself. Your pairing and settings are kept.
 
-If a step fails, the installed version is left as it was and you see why; every step is written to the log. The
-release builds are not code-signed, so the checks prove that the download is complete and came from this
-repository's releases page over HTTPS. They cannot prove who built it the way a code signature would.
+If a step fails, the installed version is left as it was and you see why; every step is written to the log.
+
+#### Build provenance
+
+The release builds are not code-signed. Instead, the release workflow creates a signed
+[build provenance attestation](https://docs.github.com/en/actions/concepts/security/artifact-attestations)
+for each `.exe`, and the agent checks it before installing an update, the same checks as
+`gh attestation verify <file> --repo reuteras/Windows-Lock`:
+
+- It fetches the attestations for the file's SHA-256 from `api.github.com` (no login needed).
+- The attestation must be signed with a certificate from [Sigstore](https://www.sigstore.dev/)'s Fulcio CA that names
+  this repository (by its ID, so a renamed or recreated repository does not match), the workflow
+  `.github/workflows/release.yml` on `main` or a `v*` tag, and a GitHub-hosted runner.
+- Sigstore's public transparency log (Rekor) must have recorded the signature, with its signed promise, while the
+  certificate was valid.
+- The signed statement must list the file's name and SHA-256.
+
+The Fulcio CA and the Rekor key are built into the agent, from Sigstore's
+[trust root](https://github.com/sigstore/root-signing). If Sigstore replaces them, or GitHub changes the attestation
+format, updates are refused (nothing is installed) until you install a version that knows the new ones: download it
+from [Releases](https://github.com/reuteras/Windows-Lock/releases) and check it yourself with
+`gh attestation verify`.
+
+What this does not cover: the first download (SmartScreen may still warn; check it with `gh attestation verify`),
+updates from versions before this check existed, and changes to the release workflow by someone who can merge to
+`main`.
 
 ## Firewall
 
@@ -153,6 +178,8 @@ An older `peers.json` from the first draft is deleted at startup; pair again wit
   (at most once a second, only while the pairing window is open).
 - No network advertisement (no mDNS service), one UDP port, and no open port at all when not paired.
 - The agent runs as your user, not as a service and not as administrator.
+- An update is installed only if its build provenance shows that this repository's release workflow built it (see
+  [Build provenance](#build-provenance)).
 - Only .NET's built-in cryptography is used. Anyone who can run code as your user can read the key; they already
   have your session.
 

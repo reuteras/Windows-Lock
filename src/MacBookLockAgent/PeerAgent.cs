@@ -636,7 +636,7 @@ internal sealed class PeerAgent : IDisposable
     {
         var now = NowMs();
         var text = new StringBuilder();
-        text.AppendLine($"MacBook Lock Agent {AgentVersion}");
+        text.AppendLine($"{Installer.ProductName} {AgentVersion}");
         text.AppendLine(IsListening
             ? $"Listening on UDP {_config.Port}"
             : ShouldListen ? $"Not listening on UDP {_config.Port} (retrying)" : "Not listening: no Mac paired");

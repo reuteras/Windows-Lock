@@ -1,6 +1,6 @@
 # Windows-Lock
 
-<img src="assets/AppIcon/AppIcon-256.png" alt="MacBook Lock Agent icon" width="128">
+<img src="assets/AppIcon/AppIcon-256.png" alt="Windows-Lock icon" width="128">
 
 Companion app to [MacBook Lock](https://github.com/reuteras/MacBook-lock). When MacBook Lock locks your Mac because you
 walked away (or you pick **Lock Now**), it tells this agent on your Windows PC, and the PC locks too.
@@ -11,6 +11,8 @@ lock: nothing it receives can unlock the PC or stop Windows from locking on its 
 
 The protocol is specified in [`docs/peer-lock.md`](https://github.com/reuteras/MacBook-lock/blob/main/docs/peer-lock.md)
 in the MacBook-lock repository (draft v2). Section numbers (§) in the code refer to that document.
+
+[Code signing policy](#code-signing-policy) · [Privacy policy](#privacy-policy)
 
 > **Status: work in progress.** The protocol core is tested in CI; the Windows app has not been tested on a real
 > PC yet. The Mac side is not in a MacBook Lock release yet either.
@@ -52,8 +54,8 @@ MacBook Lock on the Mac pauses the PC too.
    [Releases](https://github.com/reuteras/Windows-Lock/releases) and run it. The executables are not code-signed:
    SmartScreen may ask you to confirm (**More info → Run anyway**).
 2. Click **Yes** to install. The file installs itself for your user account, with no administrator rights: it copies
-   itself to `%LOCALAPPDATA%\Programs\MacBookLockAgent\`, starts at every logon from there, and adds **MacBook Lock
-   Agent** under **Settings → Apps**. You can delete the downloaded file afterwards.
+   itself to `%LOCALAPPDATA%\Programs\Windows-Lock\`, starts at every logon from there, and adds **Windows-Lock**
+   under **Settings → Apps**. You can delete the downloaded file afterwards.
 3. The installer offers to add the firewall rule (see [Firewall](#firewall)); this asks for administrator rights once.
 4. The installed agent starts: a blue padlock appears in the notification area (click **^** if it is hidden), and the
    pairing window opens. It shows this PC's name, its addresses and the port, and stays open for 2 minutes. To open
@@ -70,7 +72,12 @@ Pairing again replaces the old pairing, but only when the new one completes.
 - **Update:** download the newer `.exe` and run it. It stops the running agent, replaces the installed copy and
   starts it again. Your pairing and settings are kept. It asks before replacing a newer version with an older one.
   Or let the agent look for updates (below).
-- **Uninstall:** **Settings → Apps → MacBook Lock Agent → Uninstall**, or right-click the padlock → **Uninstall…**.
+- **From 0.3.x or older:** the agent was called MacBook Lock Agent and lived in
+  `%LOCALAPPDATA%\Programs\MacBookLockAgent\`. Updating moves it to `%LOCALAPPDATA%\Programs\Windows-Lock\`, removes
+  the old copy and its Settings → Apps entry, and keeps your pairing and settings. The firewall rule names the
+  program's path, so the installer asks to replace it (one administrator prompt); until then the Mac cannot reach
+  the PC.
+- **Uninstall:** **Settings → Apps → Windows-Lock → Uninstall**, or right-click the padlock → **Uninstall…**.
   This removes start at logon, the firewall rule (one administrator prompt), the pairing key, the settings, the log
   and the program.
 
@@ -108,8 +115,8 @@ menu has **Add firewall rule…**; both ask for administrator rights. To add it 
 PowerShell:
 
 ```powershell
-New-NetFirewallRule -DisplayName "MacBook Lock Agent" -Direction Inbound -Protocol UDP -LocalPort 47820 `
-  -Profile Private -Action Allow -Program "$env:LOCALAPPDATA\Programs\MacBookLockAgent\MacBookLockAgent.exe"
+New-NetFirewallRule -DisplayName "Windows-Lock" -Direction Inbound -Protocol UDP -LocalPort 47820 `
+  -Profile Private -Action Allow -Program "$env:LOCALAPPDATA\Programs\Windows-Lock\Windows-Lock.exe"
 ```
 
 Add `-RemoteAddress <Mac IP>` to accept traffic only from your Mac. If you change the port, add the rule again.
@@ -128,7 +135,8 @@ Right-click the padlock → **Status and settings…** shows the paired Mac, whe
 
 ## Files
 
-All under `%LOCALAPPDATA%\MacBookLockAgent\`:
+All under `%LOCALAPPDATA%\MacBookLockAgent\` (the folder kept its name from before the rename, so updates keep the
+pairing):
 
 | File          | Contents                                                                               |
 | ------------- | -------------------------------------------------------------------------------------- |
@@ -176,9 +184,20 @@ place instead, for example while developing.
 ### Releasing
 
 Actions → **Release** → **Run workflow** on `main`: pick a bump type (patch, minor, major) or type a version such as
-`0.2.0` (a hyphen, as in `0.2.0-beta.1`, makes a prerelease). The workflow tests, builds both executables, tags the
-commit and publishes a GitHub release with `SHA256SUMS.txt` and a build provenance attestation. Pushing a tag
-(`git tag v0.2.0 && git push origin v0.2.0`) does the same.
+`0.2.0` (a hyphen, as in `0.2.0-beta.1`, makes a prerelease). The workflow tests, builds both executables, sends
+them to SignPath for signing (see [Code signing policy](#code-signing-policy)), checks the signatures, tags the commit
+and publishes a GitHub release with `SHA256SUMS.txt` and a build provenance attestation over the signed files.
+Pushing a tag (`git tag v0.2.0 && git push origin v0.2.0`) does the same.
+
+Signing is turned on by these repository settings (Settings → Secrets and variables → Actions). Until
+`SIGNPATH_ORGANIZATION_ID` is set, releases are published unsigned.
+
+| Name                           | Kind     | Value                                                          |
+| ------------------------------ | -------- | -------------------------------------------------------------- |
+| `SIGNPATH_ORGANIZATION_ID`     | Variable | The SignPath organization ID.                                  |
+| `SIGNPATH_PROJECT_SLUG`        | Variable | The SignPath project, `Windows-Lock`.                          |
+| `SIGNPATH_SIGNING_POLICY_SLUG` | Variable | The release signing policy, for example `release-signing`.     |
+| `SIGNPATH_API_TOKEN`           | Secret   | API token of a SignPath user who may only submit requests.     |
 
 | Path                      | Contents                                                                       |
 | ------------------------- | ------------------------------------------------------------------------------ |
@@ -190,6 +209,48 @@ commit and publishes a GitHub release with `SHA256SUMS.txt` and a build provenan
 | `assets/AppIcon`          | App icon: SVG sources (full and small art) and the `AppIcon.ico` the exe uses. |
 | `scripts/make_ico.py`     | Packs PNG renders of the SVGs into `AppIcon.ico`.                              |
 | `assets/social-preview.*` | GitHub social preview image; upload the PNG in **Settings → Social preview**.  |
+| `.signpath`               | Copy of the SignPath artifact configuration (which files are signed).          |
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by
+[SignPath Foundation](https://signpath.org/).
+
+Not in place yet: until SignPath Foundation accepts the project, releases are not signed (each release's notes say
+whether it is). Once it is:
+
+- Only the release executables are signed (`Windows-Lock-<version>-win-x64.exe` and `-win-arm64.exe`), and only
+  when built from this repository by the [release workflow](.github/workflows/release.yml) on GitHub-hosted runners.
+  The files SignPath may sign, and the product name and version they must carry, are in
+  [`.signpath/artifact-configuration.xml`](.signpath/artifact-configuration.xml).
+- Every signing request is approved by hand in SignPath before anything is signed.
+- The workflow checks each signature (valid, SignPath Foundation as the publisher, timestamped) before computing
+  the checksums and the build provenance attestation and publishing the release.
+
+Team roles:
+
+| Role      | Members                                  | Responsibility                                              |
+| --------- | ---------------------------------------- | ----------------------------------------------------------- |
+| Authors   | [reuteras](https://github.com/reuteras)  | Change the source code and build scripts without review.    |
+| Reviewers | [reuteras](https://github.com/reuteras)  | Review every change from anyone else (pull requests).       |
+| Approvers | [reuteras](https://github.com/reuteras)  | Approve each signing request.                               |
+
+Team members use multi-factor authentication for GitHub and for SignPath. Changes reach `main` only through pull
+requests; workflows and build scripts get the same review as the code.
+
+## Privacy policy
+
+This program will not transfer any information to other networked systems unless specifically requested by the
+user or the person installing or operating it.
+
+- **The paired Mac:** after you pair, the agent exchanges encrypted messages with that one Mac on your local
+  network (see [Security](#security)). Nothing goes anywhere else.
+- **Update check:** off by default. When you turn it on or choose **Check for updates…**, the agent asks
+  `api.github.com` for the latest release of this repository, and on **Install and restart** downloads it from
+  `github.com`. These requests carry no personal data, but GitHub sees your IP address, as for any visit; the
+  [GitHub Privacy Statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement)
+  applies to them.
+- No telemetry, no crash reports, no analytics.
 
 ## License
 

@@ -136,7 +136,7 @@ internal sealed class StatusForm : Form
         _config = config;
         _agent = agent;
         _saved = saved;
-        Text = "MacBook Lock Agent";
+        Text = Installer.ProductName;
         Icon = AppIcon.Window;
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new Size(640, 460);
@@ -156,7 +156,7 @@ internal sealed class StatusForm : Form
             {
                 MessageBox.Show(
                     this, "Use the same port on the Mac, and add the firewall rule again for the new port.",
-                    "MacBook Lock Agent", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    Installer.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
         };
         var updates = new CheckBox

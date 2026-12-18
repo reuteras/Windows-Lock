@@ -6,8 +6,12 @@
     <UseWindowsForms>true</UseWindowsForms>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <RootNamespace>MacBookLockAgent</RootNamespace>
-    <AssemblyName>MacBookLockAgent</AssemblyName>
-    <Product>MacBook Lock Agent</Product>
+    <!-- The exe, the product name and the file description all use the project name: SignPath
+         Foundation requires the signed file's product name to match it (see README, Code signing policy).
+         Installer.ProductName must stay the same. -->
+    <AssemblyName>Windows-Lock</AssemblyName>
+    <AssemblyTitle>Windows-Lock</AssemblyTitle>
+    <Product>Windows-Lock</Product>
     <!-- Restore pins the runtime packs for both targets in packages.lock.json. -->
     <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
     <!-- Default for build and run; publish chooses with -r win-x64 or -r win-arm64. -->

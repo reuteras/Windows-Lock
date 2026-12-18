@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copy of the artifact configuration in the SignPath project (README: Code signing policy). SignPath
+  uses its own copy, not this file: keep both the same, and review changes here like any build script.
+
+  The signing request is the "unsigned" artifact of the release workflow: a zip with exactly the two
+  executables at its root. Only these two files are signed, and only if their file metadata names
+  this project and the version the workflow passes as the "version" parameter.
+-->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" required="true" />
+  </parameters>
+  <zip-file>
+    <pe-file path="Windows-Lock-${version}-win-x64.exe" product-name="Windows-Lock" product-version="${version}">
+      <authenticode-sign />
+    </pe-file>
+    <pe-file path="Windows-Lock-${version}-win-arm64.exe" product-name="Windows-Lock" product-version="${version}">
+      <authenticode-sign />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>

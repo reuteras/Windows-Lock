@@ -7,21 +7,38 @@ namespace MacBookLockAgent;
 
 /// <summary>
 /// The downloaded exe installs itself: per user, no admin rights, no installer framework.
-/// Run from anywhere else, it copies itself to %LOCALAPPDATA%\Programs\MacBookLockAgent, starts
+/// Run from anywhere else, it copies itself to %LOCALAPPDATA%\Programs\Windows-Lock, starts
 /// at logon from there, adds an entry under Settings → Apps, offers the firewall rule, and starts
 /// the installed copy. Running a newer exe the same way updates it. <c>--uninstall</c> removes it.
 /// </summary>
+/// <remarks>
+/// Up to 0.3.x the product was called "MacBook Lock Agent" and installed to
+/// %LOCALAPPDATA%\Programs\MacBookLockAgent\MacBookLockAgent.exe. Installing over such a copy moves
+/// it (see <see cref="RemoveLegacyInstall"/>). The mutex, the exit event and the data folder keep
+/// their old names: they are not shown to the user, and keeping them lets a new installer stop an
+/// old agent and keeps the pairing.
+/// </remarks>
 internal static class Installer
 {
+    /// <summary>The product name: file metadata, Settings → Apps, window titles. Must match the project name.</summary>
+    public const string ProductName = "Windows-Lock";
     public const string ExitEventName = @"Local\MacBookLockAgent.Exit";
     public const string MutexName = @"Local\MacBookLockAgent";
-    private const string Title = "MacBook Lock Agent";
-    private const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\MacBookLockAgent";
+    private const string Title = ProductName;
+    private const string UninstallKeyRoot = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\";
+    private const string UninstallKey = UninstallKeyRoot + "Windows-Lock";
+    private const string LegacyUninstallKey = UninstallKeyRoot + "MacBookLockAgent";
 
-    public static string InstallDirectory { get; } = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "MacBookLockAgent");
+    private static string ProgramsDirectory { get; } = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs");
 
-    public static string InstalledPath { get; } = Path.Combine(InstallDirectory, "MacBookLockAgent.exe");
+    public static string InstallDirectory { get; } = Path.Combine(ProgramsDirectory, "Windows-Lock");
+
+    public static string InstalledPath { get; } = Path.Combine(InstallDirectory, "Windows-Lock.exe");
+
+    private static string LegacyInstallDirectory { get; } = Path.Combine(ProgramsDirectory, "MacBookLockAgent");
+
+    private static string LegacyInstalledPath { get; } = Path.Combine(LegacyInstallDirectory, "MacBookLockAgent.exe");
 
     public static bool IsRunningInstalled =>
         Environment.ProcessPath is { } path
@@ -41,22 +58,28 @@ internal static class Installer
         {
             return false;
         }
+        var legacy = File.Exists(LegacyInstalledPath) && !File.Exists(InstalledPath);
         var installed = InstalledVersion();
         if (silent && installed is { } current && current > OwnVersion)
         {
-            MessageBox.Show($"A newer MacBook Lock Agent ({Format(current)}) is already installed.", Title,
+            MessageBox.Show($"A newer {ProductName} ({Format(current)}) is already installed.", Title,
                 MessageBoxButtons.OK, MessageBoxIcon.Information);
             return false;
         }
         var prompt = installed switch
         {
-            null => $"Install MacBook Lock Agent {DisplayVersion} for {Environment.UserName}?\n\n"
+            null => $"Install {ProductName} {DisplayVersion} for {Environment.UserName}?\n\n"
                 + $"It is installed in {InstallDirectory}, starts when you log on, and locks this PC when "
                 + "MacBook Lock locks your Mac. No administrator rights are needed, except once for the firewall rule.",
-            { } older when older < OwnVersion => $"Update MacBook Lock Agent from {Format(older)} to {DisplayVersion}?",
-            { } same when same == OwnVersion => $"MacBook Lock Agent {DisplayVersion} is already installed. Install it again?",
-            { } newer => $"A newer MacBook Lock Agent ({Format(newer)}) is installed. Replace it with the older {DisplayVersion}?",
+            { } older when older < OwnVersion => $"Update {ProductName} from {Format(older)} to {DisplayVersion}?",
+            { } same when same == OwnVersion => $"{ProductName} {DisplayVersion} is already installed. Install it again?",
+            { } newer => $"A newer {ProductName} ({Format(newer)}) is installed. Replace it with the older {DisplayVersion}?",
         };
+        if (legacy)
+        {
+            prompt += $"\n\nMacBook Lock Agent is now called {ProductName} and moves to {InstallDirectory}. "
+                + "Your pairing and settings are kept.";
+        }
         var downgrade = installed is not null && installed > OwnVersion;
         if (!silent && MessageBox.Show(prompt, Title, MessageBoxButtons.YesNo, downgrade ? MessageBoxIcon.Warning : MessageBoxIcon.Question,
                 downgrade ? MessageBoxDefaultButton.Button2 : MessageBoxDefaultButton.Button1) != DialogResult.Yes)
@@ -67,7 +90,7 @@ internal static class Installer
         if (!StopRunningAgent())
         {
             MessageBox.Show(
-                "MacBook Lock Agent is running and did not stop. Right-click the padlock in the notification area, "
+                $"{ProductName} is running and did not stop. Right-click the padlock in the notification area, "
                 + "choose Exit, and run this file again.",
                 Title, MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return false;
@@ -83,6 +106,10 @@ internal static class Installer
                 Autostart.Set(true, InstalledPath);
             }
             Register();
+            if (legacy)
+            {
+                RemoveLegacyInstall(log);
+            }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -94,13 +121,26 @@ internal static class Installer
 
         // §12: the firewall rule is scoped to the program, so it names the installed path. Offer it once.
         var config = AgentConfig.Load();
-        if (!config.FirewallOffered)
+        if (legacy && config.FirewallOffered)
+        {
+            // The old rule names the old path, so it no longer lets the Mac in. Asked even when
+            // silent: it needs administrator rights, and the update check never mentioned it.
+            if (MessageBox.Show(
+                    $"{ProductName} moved to {InstallDirectory}. The Windows Firewall rule still names the old folder, "
+                    + "so the Mac cannot reach this PC until the rule is updated.\n\n"
+                    + "Update the rule now? It needs administrator rights once. You can also do it later from the tray menu.",
+                    Title, MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+            {
+                Firewall.Run(Firewall.AddScript(config.Port, InstalledPath), log, wait: true);
+            }
+        }
+        else if (!config.FirewallOffered)
         {
             config.FirewallOffered = true;
             config.Save();
             if (MessageBox.Show(
                     $"The Mac reaches this PC on UDP port {config.Port}. Windows Firewall blocks it unless a rule allows it.\n\n"
-                    + "Add a rule now? It allows only MacBook Lock Agent, only on Private networks, and needs administrator rights once.\n"
+                    + $"Add a rule now? It allows only {ProductName}, only on Private networks, and needs administrator rights once.\n"
                     + "You can add it later from the tray menu.",
                     Title, MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
             {
@@ -116,13 +156,15 @@ internal static class Installer
         return true;
     }
 
+    /// <summary>The installed copy's version, or the old copy's (up to 0.3.x) if only that exists.</summary>
     private static Version? InstalledVersion()
     {
-        if (!File.Exists(InstalledPath))
+        var path = File.Exists(InstalledPath) ? InstalledPath : File.Exists(LegacyInstalledPath) ? LegacyInstalledPath : null;
+        if (path is null)
         {
             return null;
         }
-        var info = FileVersionInfo.GetVersionInfo(InstalledPath);
+        var info = FileVersionInfo.GetVersionInfo(path);
         return new Version(info.FileMajorPart, info.FileMinorPart, info.FileBuildPart, info.FilePrivatePart);
     }
 
@@ -150,6 +192,40 @@ internal static class Installer
             }
             catch (Exception exception) when (attempt < 20 && exception is IOException or UnauthorizedAccessException)
             {
+                Thread.Sleep(250);
+            }
+        }
+    }
+
+    /// <summary>
+    /// After installing over a copy from 0.3.x or older (stopped by then): deletes its exe and folder and
+    /// its Settings → Apps entry. Start at logon was already pointed at the new path by
+    /// <see cref="Autostart.Set"/>, which also drops the old value. Failures are logged, not fatal:
+    /// the new copy works either way.
+    /// </summary>
+    private static void RemoveLegacyInstall(AgentLog log)
+    {
+        Registry.CurrentUser.DeleteSubKeyTree(LegacyUninstallKey, throwOnMissingSubKey: false);
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                File.Delete(LegacyInstalledPath);
+                if (Directory.Exists(LegacyInstallDirectory) && !Directory.EnumerateFileSystemEntries(LegacyInstallDirectory).Any())
+                {
+                    Directory.Delete(LegacyInstallDirectory);
+                }
+                log.Info($"removed the old install in {LegacyInstallDirectory}");
+                return;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                // The old exe stays locked for a moment after its process exits.
+                if (attempt >= 20)
+                {
+                    log.Warn($"could not remove the old install in {LegacyInstallDirectory}: {exception.Message}");
+                    return;
+                }
                 Thread.Sleep(250);
             }
         }
@@ -218,7 +294,7 @@ internal static class Installer
         if (!File.Exists(InstalledPath))
         {
             MessageBox.Show(
-                $"MacBook Lock Agent is not installed in {InstallDirectory}. To remove this copy, choose Exit and delete the file.",
+                $"{ProductName} is not installed in {InstallDirectory}. To remove this copy, choose Exit and delete the file.",
                 Title, MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
@@ -232,7 +308,7 @@ internal static class Installer
     public static void Uninstall()
     {
         if (MessageBox.Show(
-                "Uninstall MacBook Lock Agent?\n\nThis PC stops locking when your Mac locks. The pairing with your Mac, "
+                $"Uninstall {ProductName}?\n\nThis PC stops locking when your Mac locks. The pairing with your Mac, "
                 + "the settings and the firewall rule are removed (removing the rule asks for administrator rights).",
                 Title, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
         {
@@ -241,13 +317,14 @@ internal static class Installer
         if (!StopRunningAgent())
         {
             MessageBox.Show(
-                "MacBook Lock Agent is running and did not stop. Choose Exit in its tray menu and try again.",
+                $"{ProductName} is running and did not stop. Choose Exit in its tray menu and try again.",
                 Title, MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }
         var log = new AgentLog();
         Autostart.Set(false);
         Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, throwOnMissingSubKey: false);
+        Registry.CurrentUser.DeleteSubKeyTree(LegacyUninstallKey, throwOnMissingSubKey: false);
         Firewall.Run(Firewall.RemoveScript(), log, wait: true);
         try
         {
@@ -263,7 +340,7 @@ internal static class Installer
         }
         var removed = IsRunningInstalled ? DeleteAfterExit(InstalledPath) : TryDelete(InstalledPath);
         MessageBox.Show(
-            removed ? "MacBook Lock Agent was uninstalled." : $"MacBook Lock Agent was uninstalled. Delete {InstallDirectory} to finish.",
+            removed ? $"{ProductName} was uninstalled." : $"{ProductName} was uninstalled. Delete {InstallDirectory} to finish.",
             Title, MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 
@@ -308,14 +385,15 @@ internal static class Installer
 internal static class Autostart
 {
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    private const string ValueName = "MacBookLockAgent";
+    private const string ValueName = "Windows-Lock";
+    private const string LegacyValueName = "MacBookLockAgent";   // up to 0.3.x
 
     public static bool IsEnabled
     {
         get
         {
             using var key = Registry.CurrentUser.OpenSubKey(RunKey);
-            return key?.GetValue(ValueName) is string;
+            return key?.GetValue(ValueName) is string || key?.GetValue(LegacyValueName) is string;
         }
     }
 
@@ -323,6 +401,7 @@ internal static class Autostart
     public static void Set(bool enabled, string? path = null)
     {
         using var key = Registry.CurrentUser.CreateSubKey(RunKey);
+        key.DeleteValue(LegacyValueName, throwOnMissingValue: false);
         if (enabled && (path ?? Environment.ProcessPath) is { } program)
         {
             key.SetValue(ValueName, $"\"{program}\"");
@@ -340,18 +419,23 @@ internal static class Autostart
 /// </summary>
 internal static class Firewall
 {
-    private const string RuleName = "MacBook Lock Agent";
+    private const string RuleName = Installer.ProductName;
+    private const string LegacyRuleName = "MacBook Lock Agent";   // up to 0.3.x, scoped to the old path
 
     // Single quotes in PowerShell: the only character to escape is the quote itself.
     private static string Quote(string value) => "'" + value.Replace("'", "''", StringComparison.Ordinal) + "'";
 
     public static string AddScript(int port, string program) =>
-        $"Remove-NetFirewallRule -DisplayName {Quote(RuleName)} -ErrorAction SilentlyContinue; "
+        RemoveRules + "; "
         + $"New-NetFirewallRule -DisplayName {Quote(RuleName)} -Direction Inbound -Action Allow -Protocol UDP "
         + $"-LocalPort {port} -Profile Private -Program {Quote(program)} | Out-Null";
 
-    public static string RemoveScript() =>
-        $"Remove-NetFirewallRule -DisplayName {Quote(RuleName)} -ErrorAction SilentlyContinue";
+    // Both names: an update from 0.3.x replaces the old rule, and uninstall removes whichever exists.
+    private static string RemoveRules =>
+        $"Remove-NetFirewallRule -DisplayName {Quote(RuleName)},{Quote(LegacyRuleName)} -ErrorAction SilentlyContinue";
+
+    // A name that matches no rule still sets $? to false, which would make the exit code 1.
+    public static string RemoveScript() => RemoveRules + "; exit 0";
 
     /// <summary>From the tray: asynchronous, because the UI thread also handles the network and must never block.</summary>
     public static async Task AddRuleAsync(int port, AgentLog log)

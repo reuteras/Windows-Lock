@@ -11,6 +11,8 @@
     <!-- In CI (GitHub sets CI=true) a committed lock file must match exactly. -->
     <RestoreLockedMode Condition="'$(CI)' == 'true' and Exists('$(MSBuildProjectDirectory)/packages.lock.json')">true</RestoreLockedMode>
     <Version>0.1.0</Version>
+    <!-- Product version exactly $(Version), without "+<commit>": SignPath checks it against the release version. -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Authors>reuteras</Authors>
     <Copyright>Copyright (c) 2026 reuteras</Copyright>
   </PropertyGroup>

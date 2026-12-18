@@ -192,12 +192,12 @@ Pushing a tag (`git tag v0.2.0 && git push origin v0.2.0`) does the same.
 Signing is turned on by these repository settings (Settings → Secrets and variables → Actions). Until
 `SIGNPATH_ORGANIZATION_ID` is set, releases are published unsigned.
 
-| Name                           | Kind     | Value                                                          |
-| ------------------------------ | -------- | -------------------------------------------------------------- |
-| `SIGNPATH_ORGANIZATION_ID`     | Variable | The SignPath organization ID.                                  |
-| `SIGNPATH_PROJECT_SLUG`        | Variable | The SignPath project, `Windows-Lock`.                          |
-| `SIGNPATH_SIGNING_POLICY_SLUG` | Variable | The release signing policy, for example `release-signing`.     |
-| `SIGNPATH_API_TOKEN`           | Secret   | API token of a SignPath user who may only submit requests.     |
+| Name                           | Kind     | Value                                                      |
+| ------------------------------ | -------- | ---------------------------------------------------------- |
+| `SIGNPATH_ORGANIZATION_ID`     | Variable | The SignPath organization ID.                              |
+| `SIGNPATH_PROJECT_SLUG`        | Variable | The SignPath project, `Windows-Lock`.                      |
+| `SIGNPATH_SIGNING_POLICY_SLUG` | Variable | The release signing policy, for example `release-signing`. |
+| `SIGNPATH_API_TOKEN`           | Secret   | API token of a SignPath user who may only submit requests. |
 
 | Path                      | Contents                                                                       |
 | ------------------------- | ------------------------------------------------------------------------------ |
@@ -229,11 +229,11 @@ whether it is). Once it is:
 
 Team roles:
 
-| Role      | Members                                  | Responsibility                                              |
-| --------- | ---------------------------------------- | ----------------------------------------------------------- |
-| Authors   | [reuteras](https://github.com/reuteras)  | Change the source code and build scripts without review.    |
-| Reviewers | [reuteras](https://github.com/reuteras)  | Review every change from anyone else (pull requests).       |
-| Approvers | [reuteras](https://github.com/reuteras)  | Approve each signing request.                               |
+| Role      | Members                                 | Responsibility                                           |
+| --------- | --------------------------------------- | -------------------------------------------------------- |
+| Authors   | [reuteras](https://github.com/reuteras) | Change the source code and build scripts without review. |
+| Reviewers | [reuteras](https://github.com/reuteras) | Review every change from anyone else (pull requests).    |
+| Approvers | [reuteras](https://github.com/reuteras) | Approve each signing request.                            |
 
 Team members use multi-factor authentication for GitHub and for SignPath. Changes reach `main` only through pull
 requests; workflows and build scripts get the same review as the code.

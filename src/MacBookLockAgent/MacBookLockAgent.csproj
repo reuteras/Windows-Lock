@@ -7,8 +7,8 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <RootNamespace>MacBookLockAgent</RootNamespace>
     <!-- The exe, the product name and the file description all use the project name: SignPath
-         Foundation requires the signed file's product name to match it (see README, Code signing policy).
-         Installer.ProductName must stay the same. -->
+      Foundation requires the signed file's product name to match it (see README, Code signing policy).
+      Installer.ProductName must stay the same. -->
     <AssemblyName>Windows-Lock</AssemblyName>
     <AssemblyTitle>Windows-Lock</AssemblyTitle>
     <Product>Windows-Lock</Product>

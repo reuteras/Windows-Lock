@@ -16,6 +16,8 @@ internal static class AgentPaths
 
     public static string Config => Path.Combine(Directory, "config.json");
     public static string Peer => Path.Combine(Directory, "peer.json");
+    /// <summary>The paired Mac's replay guard (§8.7), kept apart so peer.json is not rewritten every few seconds.</summary>
+    public static string Replay => Path.Combine(Directory, "replay.json");
     /// <summary>Draft v1 kept several Macs here, with keys from the copied pairing string.</summary>
     public static string LegacyPeers => Path.Combine(Directory, "peers.json");
     public static string Log => Path.Combine(Directory, "agent.log");
@@ -97,6 +99,9 @@ internal sealed class AgentConfig
 /// <summary>The paired Mac as stored in peer.json. The key is DPAPI-protected (CurrentUser).</summary>
 internal sealed record StoredPeer(Guid SenderId, string Name, string ProtectedKey, DateTimeOffset PairedAt);
 
+/// <summary>A replay guard on disk, bound to one pairing: the Mac keeps its sender_id when it pairs again.</summary>
+internal sealed record StoredReplay(Guid SenderId, DateTimeOffset PairedAt, ReplayState State);
+
 /// <summary>The one paired Mac (§9.7). The key never leaves this class unprotected except to the receiver.</summary>
 internal sealed class PeerStore
 {
@@ -145,13 +150,47 @@ internal sealed class PeerStore
             CryptographicOperations.ZeroMemory(raw);
         }
         AgentPaths.WriteAtomically(AgentPaths.Peer, JsonSerializer.SerializeToUtf8Bytes(Peer, AgentPaths.Json));
+        // The old pairing's guard says nothing about the new key; the agent saves the new one next.
+        File.Delete(AgentPaths.Replay);
     }
 
-    /// <summary>Unpairs: deletes the key (§9.6).</summary>
+    /// <summary>Unpairs: deletes the key (§9.6) and its replay guard.</summary>
     public void Remove()
     {
         Peer = null;
         File.Delete(AgentPaths.Peer);
+        File.Delete(AgentPaths.Replay);
+    }
+
+    /// <summary>The saved replay guard of the current pairing, or null if there is none or it is for another pairing.</summary>
+    public ReplayState? LoadReplay()
+    {
+        if (Peer is not { } peer || !File.Exists(AgentPaths.Replay))
+        {
+            return null;
+        }
+        try
+        {
+            var stored = JsonSerializer.Deserialize<StoredReplay>(File.ReadAllBytes(AgentPaths.Replay), AgentPaths.Json);
+            return stored is { State.IsValid: true } && stored.SenderId == peer.SenderId && stored.PairedAt == peer.PairedAt
+                ? stored.State
+                : null;
+        }
+        catch (Exception exception) when (exception is JsonException or IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Saves the replay guard for the current pairing.</summary>
+    public void SaveReplay(ReplayState state)
+    {
+        if (Peer is not { } peer)
+        {
+            return;
+        }
+        AgentPaths.WriteAtomically(
+            AgentPaths.Replay, JsonSerializer.SerializeToUtf8Bytes(new StoredReplay(peer.SenderId, peer.PairedAt, state), AgentPaths.Json));
     }
 
     /// <summary>The raw key. The caller hands it to the receiver and zeroes this copy.</summary>

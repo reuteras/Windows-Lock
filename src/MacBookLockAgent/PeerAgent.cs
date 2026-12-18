@@ -104,9 +104,12 @@ internal sealed class PeerAgent : IDisposable
         _tick.Start();
     }
 
-    public static string AgentVersion { get; } =
+    /// <summary>At most 16 characters (§8.3), so the largest ACK stays within the budget (§13.3).</summary>
+    public static string AgentVersion { get; } = Truncate(
         typeof(PeerAgent).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
-            .Split('+')[0] ?? "0.0.0";
+            .Split('+')[0] ?? "0.0.0", PcStatus.MaxAgentVersionLength);
+
+    private static string Truncate(string value, int length) => value.Length <= length ? value : value[..length];
 
     /// <summary>Raised on every change of the pairing attempt, and once a second while it is open.</summary>
     public event Action? PairingChanged;
@@ -524,7 +527,7 @@ internal sealed class PeerAgent : IDisposable
             }
             else
             {
-                _locker.Lock(lockReason, name);
+                _locker.Lock(lockReason, name, new LockRequest { Session = payload.Session, Seq = payload.Seq });
             }
         }
         if (payload.Reason.AlwaysAcknowledged() || now - _lastAckMs >= AckIntervalMs)
@@ -557,7 +560,9 @@ internal sealed class PeerAgent : IDisposable
             Timestamp = now,
             Pc = new PcStatus
             {
-                Locked = _locker.ReportedLocked,
+                Locked = _locker.IsLocked,
+                Lock = _locker.Result.Outcome?.WireName(),
+                LockReq = _locker.Result.Request,
                 LastLockReason = _locker.LastLockReason,
                 PausedUntil = PausedUntil?.ToUnixTimeMilliseconds(),
                 AgentVersion = AgentVersion,

@@ -127,6 +127,101 @@ public sealed class VectorTests
         Assert.Equal(ack, PeerJson.Decode<AckPayload>(Encoding.UTF8.GetBytes(json)));
     }
 
+    [Fact]
+    public void AckLockResultIsOmittedBeforeTheFirstLock()
+    {
+        var pc = new PcStatus { Locked = false, AgentVersion = "1.0.0" };
+        var ack = new AckPayload { AckSession = "0a1b2c3d4e5f6071", AckSeq = 1, Timestamp = 1, Pc = pc };
+        var json = Encoding.UTF8.GetString(PeerJson.Encode(ack));
+        Assert.DoesNotContain("\"lock\"", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("lock_req", json, StringComparison.Ordinal);
+        Assert.True(ack.IsValid);
+    }
+
+    [Fact]
+    public void AckWithALockResultRoundTrips()
+    {
+        var ack = new AckPayload
+        {
+            AckSession = "0a1b2c3d4e5f6071",
+            AckSeq = 3,
+            Timestamp = 1_765_894_125_030,
+            Pc = new PcStatus
+            {
+                Locked = true,
+                Lock = LockOutcome.Locked.WireName(),
+                LockReq = new LockRequest { Session = "0a1b2c3d4e5f6071", Seq = 2 },
+                LastLockReason = "lock_now",
+                AgentVersion = "1.0.0",
+            },
+        };
+        var json = Encoding.UTF8.GetString(PeerJson.Encode(ack));
+        Assert.Contains("\"lock\":\"locked\",\"lock_req\":{\"session\":\"0a1b2c3d4e5f6071\",\"seq\":2}", json, StringComparison.Ordinal);
+        var decoded = PeerJson.Decode<AckPayload>(Encoding.UTF8.GetBytes(json));
+        Assert.NotNull(decoded);
+        Assert.Equal(ack.Pc.LockReq, decoded.Pc.LockReq);
+        Assert.Equal("locked", decoded.Pc.Lock);
+        Assert.True(decoded.IsValid);
+    }
+
+    [Fact]
+    public void AckLockAndLockReqComeTogether()
+    {
+        var pc = new PcStatus { Locked = false, AgentVersion = "1.0.0" };
+        var ack = new AckPayload { AckSession = "0a1b2c3d4e5f6071", AckSeq = 1, Timestamp = 1, Pc = pc };
+        var request = new LockRequest { Session = "0a1b2c3d4e5f6071", Seq = 1 };
+        Assert.False((ack with { Pc = pc with { Lock = "pending" } }).IsValid);
+        Assert.False((ack with { Pc = pc with { LockReq = request } }).IsValid);
+        Assert.False((ack with { Pc = pc with { Lock = "pending", LockReq = request with { Seq = 0 } } }).IsValid);
+        Assert.False((ack with { Pc = pc with { Lock = "pending", LockReq = request with { Session = "0A1B2C3D4E5F6071" } } }).IsValid);
+        // A value this agent does not know is still valid: the Mac ignores it (§8.3).
+        Assert.True((ack with { Pc = pc with { Lock = "something_new", LockReq = request } }).IsValid);
+        Assert.False((ack with { Pc = pc with { AgentVersion = new string('9', PcStatus.MaxAgentVersionLength + 1) } }).IsValid);
+    }
+
+    private static JsonElement Budget => Root.GetProperty("budget");
+
+    /// <summary>§13.3: the largest ACK this agent can send fits in the smallest STATE the Mac sends.</summary>
+    [Fact]
+    public void LargestAckFitsTheBudget()
+    {
+        var largest = new AckPayload
+        {
+            AckSession = "ffffffffffffffff",
+            AckSeq = ulong.MaxValue,
+            Timestamp = 9_999_999_999_999,
+            Pc = new PcStatus
+            {
+                Locked = false,
+                Lock = LockOutcome.Pending.WireName(),
+                LockReq = new LockRequest { Session = "ffffffffffffffff", Seq = ulong.MaxValue },
+                LastLockReason = LockReason.LockNow.WireName(),
+                PausedUntil = 9_999_999_999_999,
+                AgentVersion = new string('9', Budget.GetProperty("max_agent_version_length").GetInt32()),
+            },
+        };
+        Assert.True(largest.IsValid);
+        // The longest outcome name is the one used above.
+        Assert.All(Enum.GetValues<LockOutcome>(), o => Assert.True(o.WireName().Length <= LockOutcome.Pending.WireName().Length));
+        Assert.Equal(PcStatus.MaxAgentVersionLength, Budget.GetProperty("max_agent_version_length").GetInt32());
+        var size = PeerJson.Encode(largest).Length;
+        Assert.Equal(Budget.GetProperty("largest_ack_bytes").GetInt32(), size);
+        Assert.Equal(Encoding.UTF8.GetByteCount(Budget.GetProperty("largest_ack").GetString()!), size);
+        Assert.True(size <= Budget.GetProperty("min_state_plaintext_bytes").GetInt32());
+    }
+
+    /// <summary>The smallest padded STATE is valid for the agent: <c>pad</c> is ignored.</summary>
+    [Fact]
+    public void SmallestStateIsPaddedAndAccepted()
+    {
+        var smallest = Encoding.UTF8.GetBytes(Budget.GetProperty("smallest_state").GetString()!);
+        Assert.Equal(Budget.GetProperty("smallest_state_bytes").GetInt32(), smallest.Length);
+        Assert.True(smallest.Length >= Budget.GetProperty("min_state_plaintext_bytes").GetInt32());
+        var payload = PeerJson.Decode<StatePayload>(smallest);
+        Assert.NotNull(payload);
+        Assert.True(payload.IsValid(PeerMessageType.State));
+    }
+
     private static JsonElement Handshake => Root.GetProperty("handshake");
 
     private static byte[] Hex(string name) => Convert.FromHexString(Handshake.GetProperty(name).GetString()!);

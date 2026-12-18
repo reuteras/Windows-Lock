@@ -14,8 +14,9 @@ in the MacBook-lock repository (draft v2). Section numbers (§) in the code refe
 
 [Code signing policy](#code-signing-policy) · [Privacy policy](#privacy-policy)
 
-> **Status: work in progress.** The protocol core is tested in CI; the Windows app has not been tested on a real
-> PC yet. The Mac side is not in a MacBook Lock release yet either.
+Works with [MacBook Lock 0.4.0](https://github.com/reuteras/MacBook-lock/releases) or later, the first release with
+Peer Lock. Tested on a real Windows PC paired with a Mac running MacBook Lock. The protocol core is also tested in CI,
+on Windows and Linux, against test vectors shared with MacBook Lock.
 
 ## When the PC locks
 
@@ -45,7 +46,7 @@ MacBook Lock on the Mac pauses the PC too.
 ## Requirements
 
 - Windows 10 or 11 (x64 or arm64).
-- MacBook Lock with Peer Lock turned on (it is off by default), on the same local network.
+- MacBook Lock 0.4.0 or later with Peer Lock turned on (it is off by default), on the same local network.
 - One Mac per PC, and one PC per Mac.
 
 ## Install and pair

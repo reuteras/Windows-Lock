@@ -195,8 +195,7 @@ internal sealed class PeerAgent : IDisposable
     public void StartPairing()
     {
         EndPairing();
-        var now = NowMs();
-        _pairing = new PairingAttempt(new PairingResponder(_config.AgentId), now + PeerTiming.PairingWindowMs);
+        _pairing = new PairingAttempt(new PairingResponder(_config.AgentId), Environment.TickCount64 + PeerTiming.PairingWindowMs);
         _log.Info("pairing window opened");
         UpdateSocket();
         if (_socket is null)
@@ -209,6 +208,7 @@ internal sealed class PeerAgent : IDisposable
     /// <summary>The user clicked "Codes match" (§9.2 step 3).</summary>
     public void ConfirmCode()
     {
+        ExpirePairing();
         if (_pairing is not { Phase: PairingPhase.CompareCodes } attempt || attempt.Responder.Result is not { } result)
         {
             return;
@@ -252,12 +252,13 @@ internal sealed class PeerAgent : IDisposable
             attempt.Phase,
             attempt.Phase is PairingPhase.CompareCodes or PairingPhase.WaitingForConfirm ? attempt.Responder.Result?.DisplayCode : null,
             attempt.Message,
-            Math.Max(0, attempt.DeadlineMs - NowMs()))
+            Math.Max(0, attempt.DeadlineMs - Environment.TickCount64))
         : null;
 
     /// <summary>Removes the paired Mac and its key (§9.6).</summary>
     public void Unpair()
     {
+        EndPairing();
         if (_store.Peer is { } peer)
         {
             _log.Info($"unpaired from {peer.Name}");
@@ -393,6 +394,10 @@ internal sealed class PeerAgent : IDisposable
     {
         var now = NowMs();
         var type = datagram.Length > 5 ? datagram[5] : (byte)0;
+        if (type is HelloType or RevealType or PairConfirmType)
+        {
+            ExpirePairing();
+        }
         switch (type)
         {
             case HelloType or RevealType when _pairing is { IsOpen: true } attempt:
@@ -651,23 +656,29 @@ internal sealed class PeerAgent : IDisposable
             _notify("Locking resumed", "The pause has ended. This PC locks again when MacBook Lock locks the Mac.");
             PauseChanged?.Invoke();
         }
-        if (_pairing is { IsOpen: true } attempt)
+        ExpirePairing();
+        if (_pairing is { IsOpen: true })
         {
-            if (NowMs() >= attempt.DeadlineMs)
-            {
-                _log.Info("pairing window timed out");
-                Fail("Time is up (2 minutes). Nothing was paired. Try again.");
-            }
-            else
-            {
-                PairingChanged?.Invoke();
-            }
+            PairingChanged?.Invoke();
         }
-        else if (_pairing is { Phase: PairingPhase.Paired } done && NowMs() >= done.DeadlineMs && done.Confirm is not null)
+    }
+
+    private void ExpirePairing()
+    {
+        if (_pairing is not { } attempt || Environment.TickCount64 < attempt.DeadlineMs)
+        {
+            return;
+        }
+        if (attempt.IsOpen)
+        {
+            _log.Info("pairing window timed out");
+            Fail("Time is up (2 minutes). Nothing was paired. Try again.");
+        }
+        else if (attempt.Phase == PairingPhase.Paired && attempt.Confirm is { } confirm)
         {
             // The window is over: PAIR_CONFIRM is no longer accepted (§9.2 step 5).
-            done.Confirm.Dispose();
-            done.Confirm = null;
+            confirm.Dispose();
+            attempt.Confirm = null;
         }
     }
 

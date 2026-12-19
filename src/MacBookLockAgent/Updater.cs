@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
@@ -23,6 +24,7 @@ internal sealed class Updater : IDisposable
     private const long AnswerLimit = 1 << 20;          // 1 MiB
     private const long ChecksumLimit = 64 << 10;       // 64 KiB
     private const long ExeLimit = 300L << 20;          // 300 MiB; a release is under 100 MB
+    private static readonly TimeSpan RequestTimeout = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan CheckInterval = TimeSpan.FromDays(1);
 
     private readonly AgentConfig _config;
@@ -36,9 +38,9 @@ internal sealed class Updater : IDisposable
     {
         _config = config;
         _log = log;
-        _http = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = true, MaxAutomaticRedirections = 5 })
+        _http = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false })
         {
-            Timeout = TimeSpan.FromMinutes(5),
+            Timeout = System.Threading.Timeout.InfiniteTimeSpan,
         };
         // GitHub requires a User-Agent; a generic one, with nothing about the user or this PC.
         _http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("Windows-Lock-update-check", "1"));
@@ -267,23 +269,12 @@ internal sealed class Updater : IDisposable
 
     private async Task CopyLimitedAsync(HttpRequestMessage request, Stream output, long limit, string what)
     {
-        HttpResponseMessage response;
+        using var deadline = new CancellationTokenSource(RequestTimeout);
+        var cancellation = deadline.Token;
         try
         {
-            response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
-        }
-        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException)
-        {
-            throw new UpdateException($"{what} failed: {exception.Message}");
-        }
-        using (response)
-        {
-            // Redirects (to GitHub's download host) must stay on HTTPS.
-            if (response.RequestMessage?.RequestUri is { } final && final.Scheme != Uri.UriSchemeHttps)
-            {
-                throw new UpdateException($"{what} was redirected to {final.Scheme}.");
-            }
-            if (response.StatusCode != System.Net.HttpStatusCode.OK)
+            using var response = await SendAsync(request, cancellation);
+            if (response.StatusCode != HttpStatusCode.OK)
             {
                 throw new UpdateException($"{what} failed with HTTP {(int)response.StatusCode}.");
             }
@@ -291,27 +282,52 @@ internal sealed class Updater : IDisposable
             {
                 throw new UpdateException($"{what} is larger than {limit / 1024} KiB and was stopped.");
             }
-            try
+            await using var input = await response.Content.ReadAsStreamAsync(cancellation);
+            var buffer = new byte[81920];
+            long total = 0;
+            int read;
+            while ((read = await input.ReadAsync(buffer, cancellation)) > 0)
             {
-                await using var input = await response.Content.ReadAsStreamAsync();
-                var buffer = new byte[81920];
-                long total = 0;
-                int read;
-                while ((read = await input.ReadAsync(buffer)) > 0)
+                total += read;
+                if (total > limit)
                 {
-                    total += read;
-                    if (total > limit)
-                    {
-                        throw new UpdateException($"{what} is larger than {limit / 1024} KiB and was stopped.");
-                    }
-                    await output.WriteAsync(buffer.AsMemory(0, read));
+                    throw new UpdateException($"{what} is larger than {limit / 1024} KiB and was stopped.");
                 }
-            }
-            catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException)
-            {
-                throw new UpdateException($"{what} failed: {exception.Message}");
+                await output.WriteAsync(buffer.AsMemory(0, read), cancellation);
             }
         }
+        catch (OperationCanceledException) when (deadline.IsCancellationRequested)
+        {
+            throw new UpdateException($"{what} timed out.");
+        }
+        catch (Exception exception) when (exception is HttpRequestException or IOException or OperationCanceledException)
+        {
+            throw new UpdateException($"{what} failed: {exception.Message}");
+        }
+    }
+
+    private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellation)
+    {
+        var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellation);
+        var source = request.RequestUri!;
+        for (var redirects = 0; response.StatusCode is HttpStatusCode.MovedPermanently or HttpStatusCode.Found
+            or HttpStatusCode.SeeOther or HttpStatusCode.TemporaryRedirect or HttpStatusCode.PermanentRedirect; redirects++)
+        {
+            using var redirect = response;
+            if (redirects >= 5 || request.RequestUri?.Host != "github.com"
+                || redirect.Headers.Location is not { } location
+                || !Uri.TryCreate(source, location, out var destination)
+                || destination.Scheme != Uri.UriSchemeHttps || !destination.IsDefaultPort
+                || destination.UserInfo.Length != 0
+                || destination.Host is not ("release-assets.githubusercontent.com" or "objects.githubusercontent.com"))
+            {
+                throw new UpdateException("GitHub returned an unexpected update redirect.");
+            }
+            using var next = new HttpRequestMessage(HttpMethod.Get, destination);
+            response = await _http.SendAsync(next, HttpCompletionOption.ResponseHeadersRead, cancellation);
+            source = destination;
+        }
+        return response;
     }
 
     /// <summary>Removes a downloaded installer left from an earlier update.</summary>

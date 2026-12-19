@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640" role="img" aria-labelledby="title">
-  <title id="title">Windows-Lock social preview</title>
+  <title id="title">Windows Lock social preview</title>
   <!-- GitHub social preview (Settings → Social preview), 1280 x 640. Content stays inside a 64 px margin.
        The icon is a copy of AppIcon/AppIcon.svg. -->
   <defs>
@@ -43,7 +43,7 @@
     </g>
   </svg>
   <g font-family="Inter, Segoe UI, sans-serif" fill="#FFFFFF">
-    <text x="512" y="282" font-size="88" font-weight="700">Windows-Lock</text>
+    <text x="512" y="282" font-size="88" font-weight="700">Windows Lock</text>
     <text x="514" y="352" font-size="34" fill="#C9D6F5">Lock your Windows PC when you</text>
     <text x="514" y="398" font-size="34" fill="#C9D6F5">walk away from your Mac.</text>
     <text x="514" y="466" font-size="26" fill="#8FA6E0">Companion to MacBook Lock</text>

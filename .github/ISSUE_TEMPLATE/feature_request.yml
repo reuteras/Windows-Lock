@@ -1,0 +1,17 @@
+---
+name: Feature request
+description: An idea for something the Windows agent could do.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What do you want to do?
+      description: The situation and what is missing or hard today.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could the agent help?
+      description: Your idea, and other ways you have thought of.

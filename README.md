@@ -13,7 +13,8 @@ The protocol is specified in [`docs/peer-lock.md`](https://github.com/reuteras/M
 in the MacBook-lock repository (draft v2). Section numbers (§) in the code refer to that document.
 
 Works with [MacBook Lock 0.4.0](https://github.com/reuteras/MacBook-lock/releases) or later, the first release with
-Peer Lock. Tested on a real Windows PC paired with a Mac running MacBook Lock. The protocol core is also tested in CI,
+Peer Lock. For a new Mac installation, choose the current Developer ID-signed and Apple-notarized release and follow
+[the Mac installation instructions](https://github.com/reuteras/MacBook-lock#install). Developer ID signing requires no change to the Windows pairing procedure. Tested on a real Windows PC paired with a Mac running MacBook Lock. The protocol core is also tested in CI,
 on Windows and Linux, against test vectors shared with MacBook Lock.
 
 ## When the PC locks
@@ -54,8 +55,9 @@ MacBook Lock on the Mac pauses the PC too.
 ## Install and pair
 
 1. Download `Windows-Lock-<version>-win-x64.exe` (or `win-arm64` for Windows on Arm) from
-   [Releases](https://github.com/reuteras/Windows-Lock/releases) and run it. The executables are not code-signed:
-   SmartScreen may ask you to confirm (**More info → Run anyway**).
+   [Releases](https://github.com/reuteras/Windows-Lock/releases). Verify its [build provenance](#build-provenance)
+   before running it. Windows executables are unsigned, so SmartScreen may ask you to confirm
+   (**More info → Run anyway**).
 2. Click **Yes** to install. The file installs itself for your user account, with no administrator rights: it copies
    itself to `%LOCALAPPDATA%\Programs\MacBookLockAgent\`, starts at every logon from there, and adds **MacBook Lock
    Agent** under **Settings → Apps**. You can delete the downloaded file afterwards.
@@ -63,10 +65,13 @@ MacBook Lock on the Mac pauses the PC too.
 4. The installed agent starts: a blue padlock appears in the notification area (click **^** if it is hidden), and the
    pairing window opens. It shows this PC's name, its addresses and the port, and stays open for 2 minutes. To open
    it again later, right-click the padlock → **Pair with Mac…**.
-5. On the Mac: **MacBook Lock → Settings → Windows PC → Pair…**, and type the PC's name or one of its addresses.
+5. On the Mac, open **MacBook Lock → Settings → Windows PC** and turn on **Lock my Windows PC when MacBook Lock
+   locks this Mac**. Allow local network access when macOS asks. Choose **Pair with a Windows PC…** and enter the
+   PC's name or one of its addresses.
 6. Both screens show a 6-digit code. Check that they are **exactly the same**, then click **Codes match** on both.
    If they differ, click **Codes differ**: someone may be interfering, and nothing is paired.
-7. The PC shows "Paired with …" when the Mac confirms.
+7. The PC shows "Paired with …" when the Mac confirms. Use **Send test** on the Mac to check that the PC
+   receives a message without locking.
 
 Pairing again replaces the old pairing, but only when the new one completes.
 
@@ -96,20 +101,27 @@ nothing until you click **Install and restart**. Prereleases are never offered.
 What **Install and restart** does:
 
 1. Downloads the `.exe` for your PC (x64 or arm64) and `SHA256SUMS.txt` from this repository's GitHub releases page
-   (no other address is accepted), and checks that the `.exe` matches its checksum and has the expected version. A
-   download larger than 300 MiB is stopped.
+   (with HTTPS redirects to GitHub's release download hosts), and checks that the `.exe` matches its checksum and
+   has the expected version. Each request, including reading its response, has a five-minute deadline. A download
+   larger than 300 MiB is stopped.
 2. Checks the `.exe`'s build provenance (below): that this repository's release workflow built exactly this file.
 3. Runs the new `.exe` in update mode: it stops the agent, replaces the installed copy and starts it again, as when
    you run a downloaded `.exe` yourself. Your pairing and settings are kept.
 
-If a step fails, the installed version is left as it was and you see why; every step is written to the log.
+If download or verification fails, the installed version stays in place and the agent shows the error. The installer
+stages the replacement executable before swapping it in. Update and installation results are written to the log.
 
 #### Build provenance
 
-The release builds are not code-signed. Instead, the release workflow creates a signed
-[build provenance attestation](https://docs.github.com/en/actions/concepts/security/artifact-attestations)
-for each `.exe`, and the agent checks it before installing an update, the same checks as
-`gh attestation verify <file> --repo reuteras/Windows-Lock`:
+Apple Developer ID signing and notarization apply to the Mac app. Windows releases use signed
+[GitHub build provenance attestations](https://docs.github.com/en/actions/concepts/security/artifact-attestations).
+Verify a first download or a manual update with GitHub CLI before running it (substitute the actual filename).
+
+```powershell
+gh attestation verify '.\Windows-Lock-<version>-win-x64.exe' --repo reuteras/Windows-Lock --signer-workflow reuteras/Windows-Lock/.github/workflows/release.yml --deny-self-hosted-runners
+```
+
+The built-in updater performs its own verification before launching the installer.
 
 - It fetches the attestations for the file's SHA-256 from `api.github.com` (no login needed).
 - The attestation must be signed with a certificate from [Sigstore](https://www.sigstore.dev/)'s Fulcio CA that names
@@ -183,7 +195,8 @@ An older `peers.json` from the first draft is deleted at startup; pair again wit
 - The agent replies only to authenticated messages (at most once a second, except to state changes) and to the one
   pairing exchange it accepted. A reply is never larger than the message it answers, except the pairing key reply
   (at most once a second, only while the pairing window is open).
-- No network advertisement (no mDNS service), one UDP port, and no open port at all when not paired.
+- No network advertisement (no mDNS service). The agent opens one UDP port while paired or while its pairing
+  window is open.
 - The agent runs as your user, not as a service and not as administrator.
 - An update is installed only if its build provenance shows that this repository's release workflow built it (see
   [Build provenance](#build-provenance)).

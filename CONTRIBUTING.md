@@ -1,4 +1,4 @@
-# Developing Windows-Lock
+# Developing Windows Lock
 
 This page is for working on the agent itself. For installing and using it, see the [README](README.md). To report a
 security problem, see [SECURITY.md](SECURITY.md), not a public issue.
@@ -16,7 +16,7 @@ along with `DOTNET_CLI_TELEMETRY_OPTOUT=1`).
 ```shell
 dotnet run --project tests/PeerLink.Tests                                  # protocol tests (any OS)
 dotnet build WindowsLock.slnx -c Release                                    # Windows only
-dotnet restore WindowsLock.slnx && dotnet publish src/MacBookLockAgent/MacBookLockAgent.csproj -c Release -r win-x64 --no-restore -o artifacts/win-x64
+dotnet restore WindowsLock.slnx && dotnet publish src/WindowsLock/WindowsLock.csproj -c Release -r win-x64 --no-restore -o artifacts/win-x64
 ```
 
 A built exe started from anywhere but the install folder offers to install itself. Start it with `--run` to run it in
@@ -48,7 +48,7 @@ in the MacBook-lock repository (draft v2). Section numbers (§) in the code refe
 | Path                      | Contents                                                                       |
 | ------------------------- | ------------------------------------------------------------------------------ |
 | `src/PeerLink`            | Protocol core: frames, payloads, replay guard, lock policy, pairing. Any OS.   |
-| `src/MacBookLockAgent`    | The tray app: UDP listener, pairing window, locking, session events, DPAPI.    |
+| `src/WindowsLock`         | The tray app: UDP listener, pairing window, locking, session events, DPAPI.    |
 | `tests/PeerLink.Tests`    | Unit tests and the shared test vectors.                                        |
 | `tests/vectors`           | Copy of the vectors generated in MacBook-lock; CI checks it is current.        |
 | `scripts/sync-vectors.sh` | Updates the copy from MacBook-lock `main` (or another branch).                 |

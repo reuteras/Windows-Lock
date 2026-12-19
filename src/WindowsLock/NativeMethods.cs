@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace MacBookLockAgent;
+namespace WindowsLock;
 
 /// <summary>Win32 functions used by the agent. Classic DllImport keeps the build free of unsafe code.</summary>
 internal static class NativeMethods

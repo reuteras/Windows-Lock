@@ -1,6 +1,6 @@
-# How the agent is secured
+# How Windows Lock is secured
 
-This page describes how the Windows agent protects the pairing, the messages from the Mac and its own updates. To
+This page describes how Windows Lock protects the pairing, the messages from the Mac and its own updates. To
 report a problem, see [SECURITY.md](../SECURITY.md). The protocol is specified in
 [`docs/peer-lock.md`](https://github.com/reuteras/MacBook-lock/blob/main/docs/peer-lock.md) in the MacBook-lock
 repository.
@@ -41,7 +41,7 @@ sensor: the PC needs no Bluetooth and never talks to your phone or watch.
 
 ## Log
 
-The log (`%LOCALAPPDATA%\MacBookLockAgent\agent.log`) never contains keys or codes. Each message is written on one
+The log (`%LOCALAPPDATA%\WindowsLock\agent.log`) never contains keys or codes. Each message is written on one
 line: line breaks and other control characters in it, for example in the Mac's name, are written as escapes, so text
 from the network cannot add lines that look like the agent's own. The folder is in your user profile, which only you
 (and administrators) can read.

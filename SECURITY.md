@@ -1,6 +1,6 @@
 # Security policy
 
-The Windows agent locks your PC when MacBook Lock locks your Mac, receives messages from the network and installs its
+Windows Lock locks your PC when MacBook Lock locks your Mac, receives messages from the network and installs its
 own updates. A flaw in any of these matters, so reports are very welcome. How the agent protects itself is described
 in [docs/security.md](docs/security.md).
 
@@ -49,8 +49,10 @@ Out of scope:
 
 ## Verifying a release
 
-Windows releases are not Authenticode-signed (Windows SmartScreen may warn). Each release carries `SHA256SUMS.txt`
-and a signed [GitHub build provenance attestation](https://docs.github.com/en/actions/concepts/security/artifact-attestations).
+Windows releases are not Authenticode-signed, so Windows SmartScreen may warn. Signing certificates cost money every
+year; Windows Lock will be signed once it has enough users to qualify for free code signing for open-source projects.
+Until then, each release carries `SHA256SUMS.txt` and a signed
+[GitHub build provenance attestation](https://docs.github.com/en/actions/concepts/security/artifact-attestations).
 Verify a first download or a manual update with GitHub CLI before running it (substitute the actual filename):
 
 ```powershell

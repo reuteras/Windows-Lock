@@ -1,9 +1,17 @@
-# Windows-Lock
+# Windows Lock
 
-<img src="assets/AppIcon/AppIcon-256.png" alt="MacBook Lock Agent icon" width="128">
+<img src="assets/AppIcon/AppIcon-256.png" alt="Windows Lock icon" width="128">
 
-Companion app to [MacBook Lock](https://github.com/reuteras/MacBook-lock). When MacBook Lock locks your Mac because you
-walked away (or you pick **Lock Now**), it tells this agent on your Windows PC, and the PC locks too.
+Windows Lock locks your Windows PC when [MacBook Lock](https://github.com/reuteras/MacBook-lock) locks your Mac. When
+MacBook Lock locks the Mac because you walked away (or you pick **Lock Now**), it tells Windows Lock on your PC, and the
+PC locks too.
+
+**Windows Lock requires MacBook Lock, installed on a Mac on the same network.** It does nothing on its own: the Mac
+decides when you have walked away.
+
+Versions up to 0.4.x were called MacBook Lock Agent. Updating to a newer version renames it and moves it to its new
+folder; the pairing with your Mac and the settings are kept. If you used the firewall rule, the update asks once to
+replace it.
 
 ## What it does
 
@@ -19,8 +27,9 @@ on Windows and Linux, against test vectors shared with MacBook Lock.
 
 ## Requirements
 
+- A Mac with [MacBook Lock](https://github.com/reuteras/MacBook-lock) 0.4.0 or later, with Peer Lock turned on (it
+  is off by default), on the same local network as the PC.
 - Windows 10 or 11 (x64 or arm64).
-- MacBook Lock 0.4.0 or later with Peer Lock turned on (it is off by default), on the same local network.
 - One Mac per PC, and one PC per Mac.
 
 ## Install and pair
@@ -30,8 +39,8 @@ on Windows and Linux, against test vectors shared with MacBook Lock.
    [SECURITY.md](SECURITY.md#verifying-a-release) before running it. Windows executables are unsigned, so SmartScreen
    may ask you to confirm (**More info → Run anyway**).
 2. Click **Yes** to install. The file installs itself for your user account, with no administrator rights: it copies
-   itself to `%LOCALAPPDATA%\Programs\MacBookLockAgent\`, starts at every logon from there, and adds **MacBook Lock
-   Agent** under **Settings → Apps**. You can delete the downloaded file afterwards.
+   itself to `%LOCALAPPDATA%\Programs\WindowsLock\`, starts at every logon from there, and adds **Windows Lock**
+   under **Settings → Apps**. You can delete the downloaded file afterwards.
 3. The installer offers to add the firewall rule (see [Firewall](#firewall)); this asks for administrator rights once.
 4. The installed agent starts: a blue padlock appears in the notification area (click **^** if it is hidden), and the
    pairing window opens. It shows this PC's name, its addresses and the port, and stays open for 2 minutes. To open
@@ -108,8 +117,8 @@ menu has **Add firewall rule…**; both ask for administrator rights. To add it 
 PowerShell:
 
 ```powershell
-New-NetFirewallRule -DisplayName "MacBook Lock Agent" -Direction Inbound -Protocol UDP -LocalPort 47820 `
-  -Profile Private -Action Allow -Program "$env:LOCALAPPDATA\Programs\MacBookLockAgent\MacBookLockAgent.exe"
+New-NetFirewallRule -DisplayName "Windows Lock" -Direction Inbound -Protocol UDP -LocalPort 47820 `
+  -Profile Private -Action Allow -Program "$env:LOCALAPPDATA\Programs\WindowsLock\WindowsLock.exe"
 ```
 
 Add `-RemoteAddress <Mac IP>` to accept traffic only from your Mac. If you change the port, add the rule again.
@@ -128,7 +137,7 @@ Right-click the padlock → **Status and settings…** shows the paired Mac, whe
 
 ## Files
 
-All under `%LOCALAPPDATA%\MacBookLockAgent\`:
+All under `%LOCALAPPDATA%\WindowsLock\` (`%LOCALAPPDATA%\MacBookLockAgent\` up to 0.4.x):
 
 | File          | Contents                                                                                            |
 | ------------- | --------------------------------------------------------------------------------------------------- |
@@ -159,12 +168,12 @@ How this works in detail: [docs/security.md](docs/security.md). To report a vuln
 - **Messages are dropped:** **Status and settings…** shows counters of dropped messages by reason. `clock_skew`
   means the clocks differ by more than the clock skew setting: let Windows and macOS sync their clocks. `auth` or
   `unknown_sender` usually means the Mac was paired again elsewhere or reset: pair again.
-- **Something else:** the log, `%LOCALAPPDATA%\MacBookLockAgent\agent.log`, says what the agent received and did.
+- **Something else:** the log, `%LOCALAPPDATA%\WindowsLock\agent.log`, says what the agent received and did.
   Attach the relevant lines to a [bug report](https://github.com/reuteras/Windows-Lock/issues/new/choose).
 
 ## Uninstall
 
-**Settings → Apps → MacBook Lock Agent → Uninstall**, or right-click the padlock → **Uninstall…**. This removes start
+**Settings → Apps → Windows Lock → Uninstall**, or right-click the padlock → **Uninstall…**. This removes start
 at logon, the firewall rule (one administrator prompt), the pairing key, the settings, the log and the program.
 
 ## For developers

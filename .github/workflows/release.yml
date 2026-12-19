@@ -1,6 +1,6 @@
 name: Release
 
-# Builds MacBookLockAgent.exe (x64 and arm64) and publishes it as a GitHub release. Two ways to
+# Builds WindowsLock.exe (x64 and arm64) and publishes it as a GitHub release. Two ways to
 # start it:
 #   - From the Actions tab (also works in the GitHub mobile app): Release > Run workflow, on
 #     main. Pick a bump type (patch, minor, major) to get the next version after the newest
@@ -38,7 +38,7 @@ on:
     paths:
       - .github/workflows/release.yml
       - Directory.Build.props
-      - src/MacBookLockAgent/MacBookLockAgent.csproj
+      - src/WindowsLock/WindowsLock.csproj
 
 permissions:
   contents: read
@@ -129,9 +129,9 @@ jobs:
           mkdir -p release
           for rid in win-x64 win-arm64; do
             # --no-restore: the solution restore covers both runtime identifiers (see build.yml).
-            dotnet publish src/MacBookLockAgent/MacBookLockAgent.csproj -c Release -r "$rid" --no-restore \
+            dotnet publish src/WindowsLock/WindowsLock.csproj -c Release -r "$rid" --no-restore \
               -p:Version="$VERSION" -o "artifacts/$rid"
-            cp "artifacts/$rid/MacBookLockAgent.exe" "release/Windows-Lock-$VERSION-$rid.exe"
+            cp "artifacts/$rid/WindowsLock.exe" "release/Windows-Lock-$VERSION-$rid.exe"
           done
           (cd release && sha256sum -- *.exe > SHA256SUMS.txt && cat SHA256SUMS.txt)
 
@@ -190,8 +190,10 @@ jobs:
           prerelease=()
           if [[ "$TAG" == *-* ]]; then prerelease=(--prerelease); fi
           cat > notes.md <<'EOF'
-          Windows agent for [MacBook Lock](https://github.com/reuteras/MacBook-lock): when MacBook Lock
-          decides you have walked away from your Mac, this PC locks too.
+          Windows Lock locks this PC when [MacBook Lock](https://github.com/reuteras/MacBook-lock)
+          locks your Mac because you walked away. It requires MacBook Lock on a Mac on the same network.
+          Versions up to 0.4.x were called MacBook Lock Agent; updating renames and moves the install
+          and keeps the pairing.
 
           Pick `win-x64` for most PCs, `win-arm64` for Windows on Arm (for example Snapdragon laptops).
           Each file is a self-contained executable: no .NET install needed.
@@ -209,5 +211,5 @@ jobs:
           # the commit that was built. (A tag made with this token does not start the workflow again.)
           gh release create "$TAG" release/*.exe release/SHA256SUMS.txt \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "Windows-Lock $VERSION" --notes-file notes.md --generate-notes \
+            --title "Windows Lock $VERSION" --notes-file notes.md --generate-notes \
             ${prerelease[@]+"${prerelease[@]}"}

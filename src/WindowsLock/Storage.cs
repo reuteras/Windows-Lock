@@ -6,13 +6,13 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using PeerLink;
 
-namespace MacBookLockAgent;
+namespace WindowsLock;
 
-/// <summary>Files under %LOCALAPPDATA%\MacBookLockAgent.</summary>
+/// <summary>Files under %LOCALAPPDATA%\WindowsLock.</summary>
 internal static class AgentPaths
 {
     public static string Directory { get; } = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MacBookLockAgent");
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WindowsLock");
 
     public static string Config => Path.Combine(Directory, "config.json");
     public static string Peer => Path.Combine(Directory, "peer.json");
@@ -203,6 +203,7 @@ internal sealed class PeerStore
 /// </summary>
 internal static class Dpapi
 {
+    // The old name on purpose: keys stored by MacBook Lock Agent (0.4.x) must still decrypt.
     private static readonly byte[] Entropy = Encoding.UTF8.GetBytes("MacBookLockAgent.peer.v2");
 
     public static byte[] Protect(byte[] data) => Transform(data, protect: true);
@@ -251,7 +252,7 @@ internal static class Dpapi
 }
 
 /// <summary>
-/// %LOCALAPPDATA%\MacBookLockAgent\agent.log, capped at 1 MB with one rollover (§12). One line per message:
+/// %LOCALAPPDATA%\WindowsLock\agent.log, capped at 1 MB with one rollover (§12). One line per message:
 /// line breaks in a message (for example in the Mac's name) are escaped, see <see cref="LogText.OneLine"/>.
 /// </summary>
 internal sealed class AgentLog

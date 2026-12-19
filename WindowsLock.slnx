@@ -1,7 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/PeerLink/PeerLink.csproj" />
-    <Project Path="src/MacBookLockAgent/MacBookLockAgent.csproj" />
+    <Project Path="src/WindowsLock/WindowsLock.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/PeerLink.Tests/PeerLink.Tests.csproj" />

@@ -4,7 +4,7 @@ using System.Reflection;
 using System.Text;
 using PeerLink;
 
-namespace MacBookLockAgent;
+namespace WindowsLock;
 
 /// <summary>Where a pairing attempt is (§9.2), for the pairing window.</summary>
 internal enum PairingPhase
@@ -712,7 +712,7 @@ internal sealed class PeerAgent : IDisposable
     {
         var now = NowMs();
         var text = new StringBuilder();
-        text.AppendLine($"MacBook Lock Agent {AgentVersion}");
+        text.AppendLine($"Windows Lock {AgentVersion}");
         text.AppendLine(IsListening
             ? $"Listening on UDP {_config.Port}"
             : ShouldListen ? $"Not listening on UDP {_config.Port} (retrying)" : "Not listening: no Mac paired");

@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title">
-  <title id="title">MacBook Lock Agent app icon</title>
+  <title id="title">Windows Lock app icon</title>
   <!-- Same artwork as MacBook-lock's Resources/AppIcon/AppIcon.svg, laid out for Windows:
        the plate fills the canvas (no macOS grid margin, no plate shadow). Used for 32 px and up;
        AppIcon-small.svg is the simplified art for 16 to 24 px and the notification area. -->

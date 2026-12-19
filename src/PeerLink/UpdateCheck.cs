@@ -107,7 +107,7 @@ public static class UpdateCheck
         }
         var pageUrl = TrustedUrl(TextOf(root, "html_url"), $"/{Repository}/releases/") ?? new Uri(ReleasesPage);
         release = new UpdateRelease(
-            version, tag, TextOf(root, "name") ?? $"Windows-Lock {version.ToString(3)}", TextOf(root, "body") ?? "",
+            version, tag, TextOf(root, "name") ?? $"Windows Lock {version.ToString(3)}", TextOf(root, "body") ?? "",
             pageUrl, assetName, assetUrl!, checksumUrl!);
         error = "";
         return true;

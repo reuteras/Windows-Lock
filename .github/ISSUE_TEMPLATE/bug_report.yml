@@ -19,7 +19,7 @@ body:
     id: agent-version
     attributes:
       label: Agent version
-      description: Shown in Settings → Apps → MacBook Lock Agent, for example "0.4.1".
+      description: Shown in Settings → Apps → Windows Lock (MacBook Lock Agent up to 0.4.x), for example "0.5.0".
     validations:
       required: true
   - type: input
@@ -39,6 +39,6 @@ body:
     attributes:
       label: Log
       description: >-
-        The lines from %LOCALAPPDATA%\MacBookLockAgent\agent.log around the time it happened.
+        The lines from %LOCALAPPDATA%\WindowsLock\agent.log around the time it happened.
         Remove anything you do not want to share, such as computer names and addresses.
       render: text

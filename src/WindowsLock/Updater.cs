@@ -5,7 +5,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using PeerLink;
 
-namespace MacBookLockAgent;
+namespace WindowsLock;
 
 /// <summary>
 /// The optional update check (§12, same model as MacBook Lock): asks GitHub for the latest
@@ -104,7 +104,7 @@ internal sealed class Updater : IDisposable
                 _log.Warn($"update check: {error}");
                 if (userInitiated)
                 {
-                    MessageBox.Show($"Could not check for updates: {error}", "Windows-Lock", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    MessageBox.Show($"Could not check for updates: {error}", "Windows Lock", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 }
                 return;
             }
@@ -115,7 +115,7 @@ internal sealed class Updater : IDisposable
                 SetAvailable(null);
                 if (userInitiated)
                 {
-                    MessageBox.Show($"You have the latest version ({PeerAgent.AgentVersion}).", "Windows-Lock",
+                    MessageBox.Show($"You have the latest version ({PeerAgent.AgentVersion}).", "Windows Lock",
                         MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
                 return;
@@ -236,7 +236,7 @@ internal sealed class Updater : IDisposable
         {
             _log.Error($"update {version} failed: {exception.Message}");
             MessageBox.Show($"The update was not installed: {exception.Message}\n\nThe installed version was not changed.",
-                "Windows-Lock", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                "Windows Lock", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
         finally
         {

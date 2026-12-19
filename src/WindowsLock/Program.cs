@@ -1,4 +1,4 @@
-namespace MacBookLockAgent;
+namespace WindowsLock;
 
 internal static class Program
 {
@@ -28,6 +28,16 @@ internal static class Program
         if (!created)
         {
             return 0;
+        }
+        // What the installer could not remove of MacBook Lock Agent (0.4.x) because it was still in use,
+        // for example the old updater's download that started the install. Later, once that has exited.
+        if (Installer.IsRunningInstalled)
+        {
+            _ = Task.Run(async () =>
+            {
+                await Task.Delay(TimeSpan.FromSeconds(30));
+                LegacyInstall.RemoveLeftovers(new AgentLog());
+            });
         }
         using var context = new AgentContext(firstRun: args.Contains("--first-run"));
         Application.Run(context);

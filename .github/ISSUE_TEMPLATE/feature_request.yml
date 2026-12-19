@@ -1,6 +1,6 @@
 ---
 name: Feature request
-description: An idea for something the Windows agent could do.
+description: An idea for something Windows Lock could do.
 labels: ["enhancement"]
 body:
   - type: textarea
@@ -13,5 +13,5 @@ body:
   - type: textarea
     id: idea
     attributes:
-      label: How could the agent help?
+      label: How could Windows Lock help?
       description: Your idea, and other ways you have thought of.

@@ -1,6 +1,6 @@
 using System.Reflection;
 
-namespace MacBookLockAgent;
+namespace WindowsLock;
 
 /// <summary>
 /// The app icon (assets/AppIcon/AppIcon.ico, embedded), at the sizes Windows asks for. The .ico holds

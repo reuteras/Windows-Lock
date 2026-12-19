@@ -1,7 +1,7 @@
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 
-namespace MacBookLockAgent;
+namespace WindowsLock;
 
 /// <summary>
 /// "Pair with Mac…" (§9.2): shows what to type on the Mac, then the comparison code with
@@ -136,7 +136,7 @@ internal sealed class StatusForm : Form
         _config = config;
         _agent = agent;
         _saved = saved;
-        Text = "MacBook Lock Agent";
+        Text = "Windows Lock";
         Icon = AppIcon.Window;
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new Size(640, 460);
@@ -156,7 +156,7 @@ internal sealed class StatusForm : Form
             {
                 MessageBox.Show(
                     this, "Use the same port on the Mac, and add the firewall rule again for the new port.",
-                    "MacBook Lock Agent", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    "Windows Lock", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
         };
         var updates = new CheckBox
@@ -252,7 +252,7 @@ internal sealed class UpdateForm : Form
 {
     public UpdateForm(PeerLink.UpdateRelease release, string currentVersion)
     {
-        Text = "Windows-Lock update";
+        Text = "Windows Lock update";
         Icon = AppIcon.Window;
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new Size(560, 400);
@@ -260,7 +260,7 @@ internal sealed class UpdateForm : Form
 
         var heading = new Label
         {
-            Text = $"Windows-Lock {release.Version.ToString(3)} is available. You have {currentVersion}.",
+            Text = $"Windows Lock {release.Version.ToString(3)} is available. You have {currentVersion}.",
             Dock = DockStyle.Top,
             Height = 40,
             Padding = new Padding(12, 12, 12, 0),

@@ -1,4 +1,4 @@
-namespace MacBookLockAgent;
+namespace WindowsLock;
 
 /// <summary>The tray icon, its menu, and the wiring between the agent's parts.</summary>
 internal sealed class AgentContext : ApplicationContext
@@ -36,7 +36,7 @@ internal sealed class AgentContext : ApplicationContext
         var autostart = new ToolStripMenuItem("Start at logon") { CheckOnClick = true, Checked = Autostart.IsEnabled };
         autostart.CheckedChanged += (_, _) => Autostart.Set(autostart.Checked);
         var menu = new ContextMenuStrip();
-        menu.Items.Add(new ToolStripMenuItem("MacBook Lock Agent") { Enabled = false });
+        menu.Items.Add(new ToolStripMenuItem("Windows Lock") { Enabled = false });
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Status and settings…", null, (_, _) => ShowStatus());
         // §10.1: the same pause lengths as MacBook Lock. Memory only; Lock Now from the Mac still locks.
@@ -67,7 +67,7 @@ internal sealed class AgentContext : ApplicationContext
         _tray = new NotifyIcon
         {
             Icon = AppIcon.Small,
-            Text = "MacBook Lock Agent",
+            Text = "Windows Lock",
             ContextMenuStrip = menu,
             Visible = true,
         };
@@ -98,8 +98,8 @@ internal sealed class AgentContext : ApplicationContext
             resume.Text = until is { } end ? $"Resume locking (paused until {end.ToLocalTime():HH:mm})" : "Resume locking";
         };
         _agent.PauseChanged += () => _tray.Text = _agent.PausedUntil is { } until
-            ? $"MacBook Lock Agent: paused until {until.ToLocalTime():HH:mm}"
-            : "MacBook Lock Agent";
+            ? $"Windows Lock: paused until {until.ToLocalTime():HH:mm}"
+            : "Windows Lock";
         _sessions.ActiveChanged += active => _agent.SetSessionActive(active);
 
         _log.Info($"agent {PeerAgent.AgentVersion} started");
@@ -151,7 +151,7 @@ internal sealed class AgentContext : ApplicationContext
                 "The Mac reaches this PC on UDP port " + _config.Port + ". Windows Firewall blocks it unless a rule allows it.\n\n"
                 + "Add a rule now? It allows only this program, only on Private networks, and needs administrator rights once.\n"
                 + "You can add it later from the tray menu.",
-                "MacBook Lock Agent", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                "Windows Lock", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
             if (answer == DialogResult.Yes)
             {
                 _ = Firewall.AddRuleAsync(_config.Port, _log);

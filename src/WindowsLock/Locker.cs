@@ -1,7 +1,7 @@
 using Microsoft.Win32;
 using PeerLink;
 
-namespace MacBookLockAgent;
+namespace WindowsLock;
 
 /// <summary>
 /// Locks this session and verifies that it locked (§10.4). Runs on the UI thread; the lock state
@@ -144,7 +144,7 @@ internal sealed class SessionWatcher : NativeWindow, IDisposable
 
     public SessionWatcher()
     {
-        CreateHandle(new CreateParams { Caption = "MacBookLockAgent.SessionWatcher" });
+        CreateHandle(new CreateParams { Caption = "WindowsLock.SessionWatcher" });
         if (!NativeMethods.WTSRegisterSessionNotification(Handle, NativeMethods.NotifyForThisSession))
         {
             throw new System.ComponentModel.Win32Exception(System.Runtime.InteropServices.Marshal.GetLastPInvokeError());

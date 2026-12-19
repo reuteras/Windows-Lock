@@ -161,6 +161,10 @@ jobs:
     needs: build
     if: needs.build.outputs.publish == 'true'
     runs-on: ubuntu-latest
+    # The `release` environment may only be used from main and v* tags (Settings > Environments >
+    # Deployment branches and tags), so this job's write token and OIDC identity cannot be reached
+    # from any other ref. A pull request's dry run never gets here.
+    environment: release
     permissions:
       # Create the tag and the release.
       contents: write

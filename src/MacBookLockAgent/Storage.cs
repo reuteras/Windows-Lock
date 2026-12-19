@@ -250,7 +250,10 @@ internal static class Dpapi
     }
 }
 
-/// <summary>%LOCALAPPDATA%\MacBookLockAgent\agent.log, capped at 1 MB with one rollover (§12).</summary>
+/// <summary>
+/// %LOCALAPPDATA%\MacBookLockAgent\agent.log, capped at 1 MB with one rollover (§12). One line per message:
+/// line breaks in a message (for example in the Mac's name) are escaped, see <see cref="LogText.OneLine"/>.
+/// </summary>
 internal sealed class AgentLog
 {
     private const long MaxBytes = 1024 * 1024;
@@ -262,7 +265,7 @@ internal sealed class AgentLog
 
     private void Write(string level, string message)
     {
-        var line = $"{DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss.fff zzz} {level} {message}{Environment.NewLine}";
+        var line = $"{DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss.fff zzz} {level} {LogText.OneLine(message)}{Environment.NewLine}";
         lock (_gate)
         {
             try
